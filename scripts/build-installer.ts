@@ -34,8 +34,14 @@ async function downloadNsis(): Promise<string> {
   const zip = join(dir, "nsis.zip");
   await Bun.write(zip, await res.arrayBuffer());
   if (isWin) {
-    // Use Windows PowerShell so a GNU tar earlier in PATH cannot take over.
-    run(["powershell.exe", "-NoProfile", "-Command", `Expand-Archive -LiteralPath '${zip}' -DestinationPath '${dir}' -Force`]);
+    // Windows has no unzip in a fresh shell, and a GNU tar in PATH can fail on this zip.
+    // Extract with .NET directly; this works in Windows PowerShell 5.1 and PowerShell 7.
+    const ps = [
+      "Add-Type -AssemblyName System.IO.Compression.FileSystem",
+      `$z = [System.IO.Compression.ZipFile]::OpenRead('${zip}')`,
+      `try { foreach ($e in $z.Entries) { $t = Join-Path '${dir}' $e.FullName; if ($e.Name -eq '') { New-Item -ItemType Directory -Force -Path $t | Out-Null } else { New-Item -ItemType Directory -Force -Path (Split-Path $t) | Out-Null; [System.IO.Compression.ZipFileExtensions]::ExtractToFile($e, $t, $true) } } } finally { $z.Dispose() }`,
+    ].join("; ");
+    run(["powershell.exe", "-NoProfile", "-Command", ps]);
   } else {
     run(["unzip", "-o", zip, "-d", dir]);
   }

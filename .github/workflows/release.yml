@@ -17,6 +17,9 @@ jobs:
           bun-version: latest
       - name: Install NSIS
         run: choco install nsis -y --no-progress
+      - name: Add NSIS to PATH
+        shell: bash
+        run: echo 'C:/Program Files (x86)/NSIS' >> "$GITHUB_PATH"
       - name: Build app and installer
         run: bun run installer
       - name: Publish release
