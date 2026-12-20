@@ -1,0 +1,40 @@
+// Nissanity app shell: tabs, clock and module wiring.
+import { initStore } from './romstore.js';
+import { mount as mountMaps, show as showMaps } from './maps.js';
+import { mount as mountLog, show as showLog } from './datalog.js';
+import { mount as mountGauges, show as showGauges } from './gauges.js';
+import { mount as mountRom, show as showRom } from './romdefs.js';
+import { nowTime } from './util.js';
+
+initStore();
+
+mountMaps(document.querySelector('#view-maps'));
+mountLog(document.querySelector('#view-log'));
+mountGauges(document.querySelector('#view-gauges'));
+mountRom(document.querySelector('#view-rom'));
+
+const tabs = [...document.querySelectorAll('.tab')];
+
+function activate(name) {
+  tabs.forEach((t) => {
+    const on = t.dataset.tab === name;
+    t.classList.toggle('active', on);
+    t.setAttribute('aria-selected', on ? 'true' : 'false');
+  });
+  document.querySelectorAll('.view').forEach((v) => {
+    v.classList.toggle('active', v.id === 'view-' + name);
+  });
+  if (name === 'maps') showMaps();
+  if (name === 'log') showLog();
+  if (name === 'gauges') showGauges();
+  if (name === 'rom') showRom();
+}
+
+tabs.forEach((t) => t.addEventListener('click', () => activate(t.dataset.tab)));
+
+const clock = document.querySelector('#clock');
+const paintClock = () => { clock.textContent = nowTime(); };
+paintClock();
+setInterval(paintClock, 1000);
+
+activate('maps');

@@ -1,0 +1,13 @@
+{
+  "name": "nissanity",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "bun run server.ts",
+    "app": "bun run desktop.ts",
+    "build": "bun build ./src/main.js --outdir=dist --minify",
+    "exe": "bun run scripts/build-exe.ts",
+    "installer": "bun run scripts/build-installer.ts"
+  }
+}

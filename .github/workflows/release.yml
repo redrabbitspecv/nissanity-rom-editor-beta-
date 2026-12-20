@@ -1,0 +1,26 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+      - name: Install NSIS
+        run: choco install nsis -y --no-progress
+      - name: Build app and installer
+        run: bun run installer
+      - name: Publish release
+        shell: bash
+        run: gh release create "${GITHUB_REF_NAME}" release/Nissanity.exe release/Nissanity-Setup-*.exe --title "Nissanity ${GITHUB_REF_NAME}" --generate-notes
+        env:
+          GH_TOKEN: ${{ github.token }}

@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#071426">
+  <title>Nissanity — Nissan Tuning &amp; Data Logging</title>
+  <link rel="stylesheet" href="./src/style.css">
+</head>
+<body>
+  <div id="app">
+    <header class="topbar">
+      <div class="brand">
+        <div class="logo" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="24" height="24"><path d="M13 2 4.5 13.5H11L9.5 22 19 10h-6.5L13 2Z" fill="#ffffff"/></svg>
+        </div>
+        <div>
+          <h1>NISSANITY</h1>
+          <p>Nissan tuning &amp; data logging</p>
+        </div>
+      </div>
+      <nav class="tabs" role="tablist" aria-label="Sections">
+        <button class="tab active" data-tab="maps" role="tab">Map Editor</button>
+        <button class="tab" data-tab="log" role="tab">Data Logging</button>
+        <button class="tab" data-tab="gauges" role="tab">Gauges</button>
+        <button class="tab" data-tab="rom" role="tab">ROM &amp; Definitions</button>
+      </nav>
+      <div class="status"><span class="dot"></span><span id="clock">--:--:--</span></div>
+    </header>
+    <main>
+      <section id="view-maps" class="view active" aria-label="Map Editor"></section>
+      <section id="view-log" class="view" aria-label="Data Logging"></section>
+      <section id="view-gauges" class="view" aria-label="Gauges"></section>
+      <section id="view-rom" class="view" aria-label="ROM &amp; Definitions"></section>
+    </main>
+  </div>
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>
