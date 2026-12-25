@@ -51,6 +51,8 @@ export const CHANNELS = [
     aliases: ['knock strength'] },
   { key: 'knock', label: 'Knock Retard', unit: '°', min: 0, max: 4, dec: 1, warn: 0.5,
     aliases: ['knock retard', 'knock'] },
-  { key: 'wb_aux', label: 'Innovate Aux (2)', unit: 'V', min: 0, max: 5, dec: 2,
+  // Raw log values are volts from the Innovate gauge's Aux (2) output: 1 V = -1 bar, 5 V = +3 bar.
+  // units.js turns volts into pressure (psi, bar, kPa, inHg) for the gauges and graphs.
+  { key: 'wb_aux', label: 'Innovate Aux (2)', unit: 'V', min: 1, max: 5, dec: 1,
     aliases: ['innovate aux (2)', 'innovate aux', 'innovate aux 2'] },
 ];

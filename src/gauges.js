@@ -133,8 +133,8 @@ function rangeFor(col, unit) {
     lo = mn >= 0 ? 0 : mn - Math.abs(mn) * 0.05;
     hi = mx > lo ? mx + (mx - lo) * 0.05 : lo + 1;
   }
-  lo = convert(lo, from, unit);
-  hi = convert(hi, from, unit);
+  lo = convert(lo, from, unit, col.key);
+  hi = convert(hi, from, unit, col.key);
   return fitRange(lo, hi);
 }
 
@@ -428,7 +428,7 @@ function rebuild(log) {
       baseUnit,
       unit,
       dec: col.dec ?? 1,
-      warn: col.warn != null ? convert(col.warn, baseUnit, unit) : null,
+      warn: col.warn != null ? convert(col.warn, baseUnit, unit, col.key) : null,
       redline: col.redline ?? null,
       range: rangeFor(col, unit),
       color,
@@ -518,13 +518,13 @@ function rebuild(log) {
   shiftLeds = [...ui.radials.querySelectorAll('.shift-lights span')];
 
   // Unit pickers for every channel that has more than one unit.
-  const convertible = specs.filter((s) => canConvert(s.baseUnit));
+  const convertible = specs.filter((s) => canConvert(s.baseUnit, s.key));
   ui.unitsPanel.hidden = !convertible.length;
   ui.units.innerHTML = convertible.map((s) => `
     <label class="unit-row">
       <span class="unit-name">${escapeHtml(s.label)}</span>
       <select class="value-input unit-select" data-unit-key="${escapeHtml(s.key)}" aria-label="${escapeHtml(s.label)} unit">
-        ${unitsFor(s.baseUnit).map((u) => `<option value="${escapeHtml(u)}"${u === s.unit ? ' selected' : ''}>${escapeHtml(u)}</option>`).join('')}
+        ${unitsFor(s.baseUnit, s.key).map((u) => `<option value="${escapeHtml(u)}"${u === s.unit ? ' selected' : ''}>${escapeHtml(u)}</option>`).join('')}
       </select>
     </label>`).join('');
 }
@@ -533,7 +533,7 @@ function rebuild(log) {
 
 function shownValue(spec, raw) {
   if (!Number.isFinite(raw)) return NaN;
-  return convert(raw, spec.baseUnit, spec.unit);
+  return convert(raw, spec.baseUnit, spec.unit, spec.key);
 }
 
 function paint(state) {
