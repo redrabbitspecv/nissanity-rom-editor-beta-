@@ -87,3 +87,20 @@ export function subscribeUnits(cb) {
   listeners.add(cb);
   return () => listeners.delete(cb);
 }
+
+// Copy of every channel's chosen unit (for gauge presets).
+export function snapshotUnits() {
+  return { ...prefs };
+}
+
+// Replace all chosen units with a saved map (from a gauge preset).
+export function applyUnits(map) {
+  for (const k of Object.keys(prefs)) delete prefs[k];
+  if (map && typeof map === 'object') {
+    for (const [k, v] of Object.entries(map)) {
+      if (typeof v === 'string' && v) prefs[k] = v;
+    }
+  }
+  storageSet(STORE_KEY, prefs);
+  for (const cb of listeners) cb();
+}

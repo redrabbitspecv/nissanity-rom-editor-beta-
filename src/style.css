@@ -581,6 +581,9 @@ main { padding: 20px 24px 40px; max-width: 1720px; margin: 0 auto; }
 .color-pick { display: inline-flex; align-items: center; gap: 6px; font-size: 9.5px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--faint); font-weight: 650; cursor: pointer; }
 .color-pick input[type="color"] { width: 32px; height: 22px; padding: 0; border: 1px solid var(--line-soft); border-radius: 6px; background: transparent; cursor: pointer; }
 .pick-dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; margin-right: 5px; }
+.preset-name { width: 170px; padding: 5px 8px; font-size: 12px; border-radius: 8px; }
+#gauge-preset-msg { margin-left: 2px; }
+#gauge-preset-msg:empty { display: none; }
 .gauge-grid { display: grid; grid-template-columns: 1.45fr 1fr 1fr 1fr; gap: 16px; margin-bottom: 16px; align-items: stretch; }
 .gauge-grid:empty { display: none; }
 .gauge-card { padding: 10px 8px 10px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; overflow: hidden; background: var(--g-card); border-color: var(--g-card-border); box-shadow: var(--g-shadow); }

@@ -4,7 +4,7 @@
 // (black, white, silver) with custom number and label colors.
 import { clamp, fmt, escapeHtml, storageGet, storageSet } from './util.js';
 import { getLogs, subscribe as subscribeLogs } from './logbook.js';
-import { convert, unitsFor, canConvert, getUnit, setUnit, subscribeUnits } from './units.js';
+import { convert, unitsFor, canConvert, getUnit, setUnit, subscribeUnits, snapshotUnits, applyUnits } from './units.js';
 
 const START = 135;
 const SWEEP = 270;
@@ -41,6 +41,110 @@ const prefs = {
 
 function savePrefs() {
   storageSet('gaugePrefs', prefs);
+}
+
+/* ---------- Presets ---------- */
+
+// A preset stores the whole gauge setup: face, font colors, graph mode,
+// which channels show as gauges and graphs, and the channel units.
+const PRESET_KEY = 'gaugePresets.v1';
+const ACTIVE_KEY = 'gaugePresetActive.v1';
+const strList = (v) => (Array.isArray(v) ? v.filter((k) => typeof k === 'string') : []);
+
+function loadPresets() {
+  const raw = storageGet(PRESET_KEY, []);
+  if (!Array.isArray(raw)) return [];
+  return raw.filter((p) => p && typeof p.id === 'string' && typeof p.name === 'string' && p.prefs && typeof p.prefs === 'object');
+}
+
+let presets = loadPresets();
+let activePreset = storageGet(ACTIVE_KEY, '');
+if (typeof activePreset !== 'string' || !presets.some((p) => p.id === activePreset)) activePreset = '';
+let applyingPreset = false;
+
+function savePresets() {
+  storageSet(PRESET_KEY, presets);
+  storageSet(ACTIVE_KEY, activePreset);
+}
+
+function capturePrefs() {
+  return {
+    theme: prefs.theme,
+    numColor: prefs.numColor,
+    labelColor: prefs.labelColor,
+    graphMode: prefs.graphMode,
+    hideGauge: prefs.hideGauge.slice(),
+    hideGraph: prefs.hideGraph.slice(),
+    units: snapshotUnits(),
+  };
+}
+
+function applyPreset(p) {
+  const sp = p.prefs || {};
+  applyingPreset = true;
+  prefs.theme = THEMES[sp.theme] ? sp.theme : 'black';
+  prefs.numColor = hexOk(sp.numColor) ? sp.numColor : THEMES[prefs.theme].num;
+  prefs.labelColor = hexOk(sp.labelColor) ? sp.labelColor : THEMES[prefs.theme].label;
+  prefs.graphMode = sp.graphMode === 'combined' ? 'combined' : 'separate';
+  prefs.hideGauge = strList(sp.hideGauge);
+  prefs.hideGraph = strList(sp.hideGraph);
+  savePrefs();
+  applyTheme();
+  applyUnits(sp.units && typeof sp.units === 'object' ? sp.units : {}); // triggers rebuild and paint
+  applyingPreset = false;
+  const log = currentLog();
+  rebuild(log);
+  paint(log ? sampleAt(log, play.t) : {});
+}
+
+function renderPresetOptions() {
+  if (!ui.presetSelect) return;
+  ui.presetSelect.innerHTML = '<option value="">Custom (not saved)</option>' + presets.map((p) =>
+    `<option value="${escapeHtml(p.id)}"${p.id === activePreset ? ' selected' : ''}>${escapeHtml(p.name)}</option>`
+  ).join('');
+  ui.presetSelect.value = activePreset;
+  ui.presetDelete.disabled = !activePreset;
+}
+
+function setPresetMsg(text) {
+  if (ui.presetMsg) ui.presetMsg.textContent = text || '';
+}
+
+// The setup no longer matches a saved preset.
+function markCustom() {
+  if (applyingPreset || !activePreset) return;
+  activePreset = '';
+  savePresets();
+  renderPresetOptions();
+}
+
+function doSavePreset() {
+  const name = (ui.presetName.value || '').trim().slice(0, 40) || `Preset ${presets.length + 1}`;
+  const data = capturePrefs();
+  const existing = presets.find((p) => p.name.toLowerCase() === name.toLowerCase());
+  if (existing) {
+    existing.prefs = data;
+    activePreset = existing.id;
+  } else {
+    const id = 'p-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6);
+    presets.push({ id, name, prefs: data });
+    activePreset = id;
+  }
+  savePresets();
+  ui.presetName.value = '';
+  renderPresetOptions();
+  setPresetMsg(existing ? `Updated preset "${name}".` : `Saved preset "${name}".`);
+}
+
+function doDeletePreset() {
+  const i = presets.findIndex((p) => p.id === activePreset);
+  if (i < 0) return;
+  const name = presets[i].name;
+  presets.splice(i, 1);
+  activePreset = '';
+  savePresets();
+  renderPresetOptions();
+  setPresetMsg(`Deleted preset "${name}". The current setup stays as it is.`);
 }
 
 const ui = {};
@@ -697,6 +801,14 @@ export function mount(el) {
         <span class="setup-label">Graphs show</span>
         <div class="chip-group pick-group" id="gauge-pick-graphs"></div>
       </div>
+      <div class="setup-row">
+        <span class="setup-label">Presets</span>
+        <select class="value-input gauge-select" id="gauge-preset-select" aria-label="Gauge preset"></select>
+        <input class="value-input preset-name" id="gauge-preset-name" placeholder="Preset name" maxlength="40" spellcheck="false" autocomplete="off" aria-label="Preset name">
+        <button class="btn small" id="gauge-preset-save">Save preset</button>
+        <button class="btn small" id="gauge-preset-delete" disabled>Delete</button>
+        <span class="hint" id="gauge-preset-msg" role="status"></span>
+      </div>
     </div>
     <div class="gauge-grid" id="gauge-radials"></div>
     <div class="panel bars-panel" id="gauge-bars-panel">
@@ -722,6 +834,11 @@ export function mount(el) {
   ui.labelColor = el.querySelector('#gauge-label-color');
   ui.pickGauges = el.querySelector('#gauge-pick-gauges');
   ui.pickGraphs = el.querySelector('#gauge-pick-graphs');
+  ui.presetSelect = el.querySelector('#gauge-preset-select');
+  ui.presetName = el.querySelector('#gauge-preset-name');
+  ui.presetSave = el.querySelector('#gauge-preset-save');
+  ui.presetDelete = el.querySelector('#gauge-preset-delete');
+  ui.presetMsg = el.querySelector('#gauge-preset-msg');
   ui.radials = el.querySelector('#gauge-radials');
   ui.barsPanel = el.querySelector('#gauge-bars-panel');
   ui.bars = el.querySelector('#gauge-bars');
@@ -744,12 +861,16 @@ export function mount(el) {
       applyTheme();
       syncPrefsUi();
       savePrefs();
+      markCustom();
+      setPresetMsg('');
       return;
     }
     if (b.dataset.graphMode) {
       if (prefs.graphMode === b.dataset.graphMode) return;
       prefs.graphMode = b.dataset.graphMode;
       savePrefs();
+      markCustom();
+      setPresetMsg('');
       const log = currentLog();
       rebuild(log);
       paint(log ? sampleAt(log, play.t) : {});
@@ -761,6 +882,8 @@ export function mount(el) {
       const i = arr.indexOf(key);
       if (i >= 0) arr.splice(i, 1); else arr.push(key);
       savePrefs();
+      markCustom();
+      setPresetMsg('');
       const log = currentLog();
       rebuild(log);
       paint(log ? sampleAt(log, play.t) : {});
@@ -771,16 +894,50 @@ export function mount(el) {
     if (hexOk(ui.numColor.value)) prefs.numColor = ui.numColor.value;
     applyTheme();
     savePrefs();
+    markCustom();
+    setPresetMsg('');
   });
   ui.labelColor.addEventListener('input', () => {
     if (hexOk(ui.labelColor.value)) prefs.labelColor = ui.labelColor.value;
     applyTheme();
     savePrefs();
+    markCustom();
+    setPresetMsg('');
   });
+
+  // Presets: save the whole setup, load it again, or delete it.
+  ui.presetSelect.addEventListener('change', () => {
+    const id = ui.presetSelect.value;
+    if (!id) {
+      activePreset = '';
+      savePresets();
+      renderPresetOptions();
+      setPresetMsg('');
+      return;
+    }
+    const p = presets.find((x) => x.id === id);
+    if (!p) return;
+    activePreset = p.id;
+    savePresets();
+    applyPreset(p);
+    renderPresetOptions();
+    setPresetMsg(`Loaded preset "${p.name}".`);
+  });
+  ui.presetSave.addEventListener('click', doSavePreset);
+  ui.presetName.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      doSavePreset();
+    }
+  });
+  ui.presetDelete.addEventListener('click', doDeletePreset);
 
   ui.units.addEventListener('change', (e) => {
     const sel = e.target.closest('[data-unit-key]');
-    if (sel) setUnit(sel.dataset.unitKey, sel.value);
+    if (!sel) return;
+    markCustom();
+    setPresetMsg('');
+    setUnit(sel.dataset.unitKey, sel.value);
   });
 
   subscribeUnits(() => {
@@ -813,6 +970,7 @@ export function mount(el) {
   ui.graphs.addEventListener('pointerup', onGraphUp);
   ui.graphs.addEventListener('pointercancel', onGraphUp);
 
+  renderPresetOptions();
   refreshSources();
   paint({});
   last = performance.now();
