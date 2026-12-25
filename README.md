@@ -4,7 +4,7 @@ An original blue-themed Nissan tuning and data-logging web app.
 
 - **Map Editor** — view and edit ROM tables from your own XML definitions and ROM file. Edits write to the ROM bytes, with one undo history.
 - **Data Logging** — live log from an ELM327 OBD-II adapter (USB, Bluetooth LE or WiFi), or import CSV or markdown-table logs, and keep the history. See "Live logging" below.
-- **Gauges** — pick which channels show as gauges and which as line graphs, separate or combined graphs, drag the time line on a graph, pick a black, white or silver gauge face and the font colors, with a unit picker for temperature, speed and pressure channels.
+- **Gauges** — six tables. Each table picks up to 4 channels and shows them as dial gauges, channel bars or line graphs (separate or combined), with its own time slider. Channels not used in any table show as raw numbers at the bottom. Pick a black, white or silver gauge face and the font colors, with a unit picker for temperature, speed and pressure channels.
 - **ROM & Definitions** — load XML definitions and a ROM, set table shape, type, scale and offset.
 - **Flash & Dump** — read a ROM dump from the ECU over a USB K-line adapter, check which erase blocks differ, and reflash ticked blocks. See "Flash & Dump" below.
 
@@ -42,15 +42,16 @@ The version number comes from `package.json`.
 
 ## Gauges
 
-The **Gauges** tab plays a log from Data Logging (live, imported or CSV). Each column becomes a gauge or a graph.
+The **Gauges** tab plays a log from Data Logging (live, imported or CSV) in six tables.
 
-- **Gauge face & layout** panel: pick the face: **Black**, **White** or **Silver**. **Number color** and **Label color** set the font colors on the dials and bars. A new face brings its own default colors; your chosen colors stay until you pick another face. The choices are saved in this browser.
-- **Gauges show**: tick the channels to show as gauges. Preferred channels (RPM, speed, boost, AFR, target AFR) are dial gauges (up to 4, the first is the big dial). Other ticked channels show as bars.
-- **Graphs show**: tick the channels to show as graphs.
-- **Graphs: Separate / Combined**. Separate shows one line graph per ticked channel, each with its own value and scale. Combined shows all ticked channels as lines in one graph; each line uses its own scale and the legend shows the live value of each channel.
-- To move the log time, drag the time line on any graph, drag the slider in the top bar, or press **Play**. Dragging a graph pauses playback and moves all gauges and graphs to that time. The slider in the top bar always follows.
-- **Channel units** picks the unit shown on gauges and graphs for temperature, speed and pressure channels.
-- **Presets**: the whole setup is saved under a name. Type a name and press **Save preset** to store: the face, the number and label colors, the ticked channels for gauges and for graphs, Separate or Combined graphs, and the Channel units. Pick a saved preset in the **Presets** list to load it again. Saving with an existing name updates that preset. **Delete** removes the selected preset and leaves the current setup as it is. Any manual change switches the list back to "Custom (not saved)". Presets are saved in this browser.
+- **Gauge face & presets** panel: pick the face: **Black**, **White** or **Silver**. **Number color** and **Label color** set the font colors on the dials and bars. A new face brings its own default colors; your chosen colors stay until you pick another face. The choices are saved in this browser.
+- **Six tables**: each table (box) shows up to 4 values. Pick any channels in the log with the channel buttons at the top of the table. A table holds 4 values at most; remove one before you add another.
+- **View per table**: each table has its own view buttons: **Gauges** (dial gauges), **Channel bars** (bar gauges) or **Graph** (line graphs). The choice is independent for each table.
+- **Combined graphs**: a table in **Graph** view shows **Separate** / **Combined**. Separate shows one line graph per value, each with its own value and scale. Combined shows the values as lines in one graph; each line uses its own scale and the legend shows the value of each channel at that table's time.
+- **Time per table**: each table has its own slider under it to move the timeline in the log. Drag the time line on a graph in a table to move that table's time. The slider in the top bar and **Play** move all tables and the raw data together. Moving any slider or graph pauses playback.
+- **Raw data** panel at the bottom: shows every channel that is not picked in any table, as plain numbers, with its own time slider.
+- **Channel units** picks the unit shown in the tables and raw data for temperature, speed and pressure channels.
+- **Presets**: the whole setup is saved under a name. Type a name and press **Save preset** to store: the face, the number and label colors, the view type, the combined option and the channels in each of the 6 tables, and the Channel units. Pick a saved preset in the **Presets** list to load it again. Saving with an existing name updates that preset. **Delete** removes the selected preset and leaves the current setup as it is. Any manual change switches the list back to "Custom (not saved)". Presets are saved in this browser. Old presets from the earlier gauge layout load into the 6 tables. **Export all** saves every preset to a file named `nissanity-gauge-presets.json`. **Import** reads that file in this browser app, the desktop app, or the published site. A preset with the same name is updated. A new name is added. Import does not change the setup on screen. Pick a preset in the list to load it.
 - **Innovate Aux (2)** in a log is the Innovate gauge's 4-bar MAP sensor output, logged as volts (1-5 V). Gauges and graphs show it as pressure instead: 1 V = -1 bar, 5 V = +3 bar (so 2 V is 0 bar, atmosphere). The **Channel units** picker offers psi (default), bar, kPa and inHg. The full sensor range is -14.5 to 43.5 psi (-1 to +3 bar, about -29.5 inHg vacuum to 43.5 psi boost).
 
 ## Live logging

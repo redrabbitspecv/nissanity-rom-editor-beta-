@@ -584,8 +584,43 @@ main { padding: 20px 24px 40px; max-width: 1720px; margin: 0 auto; }
 .preset-name { width: 170px; padding: 5px 8px; font-size: 12px; border-radius: 8px; }
 #gauge-preset-msg { margin-left: 2px; }
 #gauge-preset-msg:empty { display: none; }
-.gauge-grid { display: grid; grid-template-columns: 1.45fr 1fr 1fr 1fr; gap: 16px; margin-bottom: 16px; align-items: stretch; }
-.gauge-grid:empty { display: none; }
+/* Six gauge tables */
+.gauge-tables { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin-bottom: 16px; align-items: start; }
+.gauge-table { padding-bottom: 10px; min-width: 0; }
+.gauge-table .table-head { flex-wrap: wrap; gap: 6px 10px; padding: 12px 14px 0; }
+.gauge-table .table-head h3 { margin-right: 2px; }
+.table-count { margin-left: auto; font-variant-numeric: tabular-nums; }
+.table-pick { padding: 8px 14px 0; gap: 5px; max-height: 118px; overflow: auto; }
+.table-pick .chip { font-size: 10.5px; padding: 3px 7px; }
+.table-msg { padding: 6px 14px 0; color: #fde68a; }
+.table-msg:empty { display: none; }
+.table-body { min-width: 0; }
+.table-body .graph-empty { padding: 18px 14px 8px; }
+.table-dials { display: grid; gap: 2px 10px; padding: 6px 8px 0; }
+.table-dials.cols-1 { grid-template-columns: minmax(0, 1fr); }
+.table-dials.cols-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.gauge-table .gauge { max-width: 210px; margin: 0 auto; }
+.table-bars { display: grid; gap: 10px 12px; padding: 12px 14px 0; }
+.table-bars.cols-1 { grid-template-columns: minmax(0, 1fr); }
+.table-bars.cols-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.table-graphs { display: grid; gap: 8px 12px; padding: 10px 14px 0; }
+.table-graphs.cols-1 { grid-template-columns: minmax(0, 1fr); }
+.table-graphs.cols-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.table-graphs.single { grid-template-columns: minmax(0, 1fr); }
+.gauge-table .graph-svg.combined { height: 140px; }
+.table-slider-row { display: flex; align-items: center; gap: 10px; padding: 10px 14px 0; }
+.table-slider-row .scrub { flex: 1; min-width: 0; }
+.table-slider-row .drive-val { flex: none; }
+.raw-panel { padding-bottom: 12px; margin-bottom: 16px; }
+.raw-panel[hidden] { display: none; }
+.raw-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px 12px; padding: 12px 16px 0; }
+.raw-item { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; background: rgba(5, 18, 38, 0.6); border: 1px solid var(--line-soft); border-radius: 10px; padding: 6px 10px; min-width: 0; }
+.raw-name { font-size: 10px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.raw-val { font-variant-numeric: tabular-nums; color: var(--g-num); font-weight: 750; font-size: 14px; white-space: nowrap; }
+.raw-val i { font-style: normal; font-size: 10px; color: var(--faint); margin-left: 3px; font-weight: 500; }
+.raw-empty { grid-column: 1 / -1; }
+@media (max-width: 1100px) { .gauge-tables { grid-template-columns: 1fr; } }
+@media (max-width: 520px) { .table-dials.cols-2, .table-bars.cols-2, .table-graphs.cols-2 { grid-template-columns: 1fr; } }
 .gauge-card { padding: 10px 8px 10px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; overflow: hidden; background: var(--g-card); border-color: var(--g-card-border); box-shadow: var(--g-shadow); }
 .gauge-card.big { background: var(--g-card); box-shadow: var(--g-shadow); }
 .gauge { width: 100%; max-width: 300px; }

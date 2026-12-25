@@ -1,21 +1,37 @@
-// Gauges: radial gauges, bar gauges and per-channel graphs driven by playback of a saved or imported log.
-// The user picks which channels show as gauges and which show as graphs, can show graphs one per
-// channel or combined in one graph, can drag the play line on any graph, and can pick a gauge face
-// (black, white, silver) with custom number and label colors.
-import { clamp, fmt, escapeHtml, storageGet, storageSet } from './util.js';
+// Gauges: six tables driven by playback of a saved or imported log.
+// Each table picks up to 4 channels and shows them as dial gauges, channel bars or line graphs
+// (separate or combined). Each table has its own time slider. Channels not used in any table show
+// as raw numbers at the bottom. A table setup can be saved as a named preset, and presets can be
+// exported to and imported from a JSON file.
+import { clamp, fmt, escapeHtml, storageGet, storageSet, download, readFileText } from './util.js';
 import { getLogs, subscribe as subscribeLogs } from './logbook.js';
 import { convert, unitsFor, canConvert, getUnit, setUnit, subscribeUnits, snapshotUnits, applyUnits } from './units.js';
+import { CHANNELS } from './channels.js';
 
 const START = 135;
 const SWEEP = 270;
 const CX = 110;
 const CY = 108;
 const R = 82;
-const SHIFT_LED_COUNT = 12;
 
-// Preferred order for the big radial gauges. Other selected channels fill the rest.
+const TABLE_COUNT = 6;
+const MAX_VALUES = 4;
+const MODES = ['gauges', 'bars', 'graph'];
+const MODE_LABEL = { gauges: 'Gauges', bars: 'Channel bars', graph: 'Graph' };
+
+// Preferred order for dial gauges in a legacy preset.
 const RADIAL_PREF = ['rpm', 'speed', 'boost', 'afr', 'target_afr'];
-const RADIAL_COUNT = 4;
+
+// Starting setup for the 6 tables. Tables 4 to 6 start empty.
+const DEFAULT_MODES = ['gauges', 'bars', 'graph', 'graph', 'gauges', 'bars'];
+const DEFAULT_KEYS = [
+  ['rpm', 'speed', 'boost', 'afr'],
+  ['throttle', 'timing', 'maf', 'inj'],
+  ['rpm', 'boost', 'afr', 'target_afr'],
+  [],
+  [],
+  [],
+];
 
 const COLORS = ['#38bdf8', '#60a5fa', '#22d3ee', '#818cf8', '#fbbf24', '#34d399', '#a78bfa', '#2dd4bf',
   '#fb7185', '#f472b6', '#f87171', '#fca5a5', '#93c5fd', '#67e8f9', '#c4b5fd', '#fde68a', '#6ee7b7', '#fda4af'];
@@ -27,16 +43,58 @@ const THEMES = {
   silver: { num: '#0b1220', label: '#1f2937' },
 };
 
-// Saved view options (theme, font colors, graph mode, hidden channels).
-const saved = storageGet('gaugePrefs', {}) || {};
 const hexOk = (v) => typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v);
+const strList = (v) => (Array.isArray(v) ? v.filter((k) => typeof k === 'string') : []);
+
+function defaultTables() {
+  return DEFAULT_MODES.map((mode, i) => ({ mode, combined: false, keys: DEFAULT_KEYS[i].slice() }));
+}
+
+function cleanTable(t, i) {
+  const src = t && typeof t === 'object' ? t : {};
+  return {
+    mode: MODES.includes(src.mode) ? src.mode : DEFAULT_MODES[i % DEFAULT_MODES.length],
+    combined: src.combined === true,
+    keys: [...new Set(strList(src.keys))].slice(0, MAX_VALUES),
+  };
+}
+
+function cleanTables(list) {
+  const arr = Array.isArray(list) ? list : [];
+  return Array.from({ length: TABLE_COUNT }, (_, i) => cleanTable(arr[i], i));
+}
+
+// Old presets stored hidden-channel lists and one graph mode. Turn that into the 6-table setup.
+function tablesFromLegacy(src) {
+  const hideGauge = new Set(strList(src.hideGauge));
+  const hideGraph = new Set(strList(src.hideGraph));
+  const allKeys = CHANNELS.map((c) => c.key);
+  const gaugeKeys = allKeys.filter((k) => !hideGauge.has(k));
+  const graphKeys = allKeys.filter((k) => !hideGraph.has(k));
+  const ordered = [...RADIAL_PREF.filter((k) => gaugeKeys.includes(k)), ...gaugeKeys.filter((k) => !RADIAL_PREF.includes(k))];
+  const tables = defaultTables();
+  tables[0].keys = ordered.slice(0, MAX_VALUES);
+  tables[1].keys = ordered.slice(MAX_VALUES, MAX_VALUES * 2);
+  tables[2].mode = 'graph';
+  tables[2].combined = src.graphMode === 'combined';
+  tables[2].keys = graphKeys.slice(0, MAX_VALUES);
+  for (let i = 3; i < TABLE_COUNT; i++) tables[i].keys = [];
+  return tables;
+}
+
+function tablesFromSaved(src) {
+  if (Array.isArray(src.tables)) return cleanTables(src.tables);
+  if (Array.isArray(src.hideGauge) || Array.isArray(src.hideGraph)) return tablesFromLegacy(src);
+  return defaultTables();
+}
+
+// Saved view options (theme, font colors, the 6 tables).
+const saved = storageGet('gaugePrefs', {}) || {};
 const prefs = {
   theme: THEMES[saved.theme] ? saved.theme : 'black',
   numColor: hexOk(saved.numColor) ? saved.numColor : '',
   labelColor: hexOk(saved.labelColor) ? saved.labelColor : '',
-  graphMode: saved.graphMode === 'combined' ? 'combined' : 'separate',
-  hideGauge: Array.isArray(saved.hideGauge) ? saved.hideGauge.filter((k) => typeof k === 'string') : [],
-  hideGraph: Array.isArray(saved.hideGraph) ? saved.hideGraph.filter((k) => typeof k === 'string') : [],
+  tables: tablesFromSaved(saved),
 };
 
 function savePrefs() {
@@ -45,11 +103,9 @@ function savePrefs() {
 
 /* ---------- Presets ---------- */
 
-// A preset stores the whole gauge setup: face, font colors, graph mode,
-// which channels show as gauges and graphs, and the channel units.
+// A preset stores the whole gauge setup: face, font colors, the 6 tables and the channel units.
 const PRESET_KEY = 'gaugePresets.v1';
 const ACTIVE_KEY = 'gaugePresetActive.v1';
-const strList = (v) => (Array.isArray(v) ? v.filter((k) => typeof k === 'string') : []);
 
 function loadPresets() {
   const raw = storageGet(PRESET_KEY, []);
@@ -72,9 +128,7 @@ function capturePrefs() {
     theme: prefs.theme,
     numColor: prefs.numColor,
     labelColor: prefs.labelColor,
-    graphMode: prefs.graphMode,
-    hideGauge: prefs.hideGauge.slice(),
-    hideGraph: prefs.hideGraph.slice(),
+    tables: prefs.tables.map((t) => ({ mode: t.mode, combined: t.combined, keys: t.keys.slice() })),
     units: snapshotUnits(),
   };
 }
@@ -85,16 +139,106 @@ function applyPreset(p) {
   prefs.theme = THEMES[sp.theme] ? sp.theme : 'black';
   prefs.numColor = hexOk(sp.numColor) ? sp.numColor : THEMES[prefs.theme].num;
   prefs.labelColor = hexOk(sp.labelColor) ? sp.labelColor : THEMES[prefs.theme].label;
-  prefs.graphMode = sp.graphMode === 'combined' ? 'combined' : 'separate';
-  prefs.hideGauge = strList(sp.hideGauge);
-  prefs.hideGraph = strList(sp.hideGraph);
+  prefs.tables = tablesFromSaved(sp);
   savePrefs();
   applyTheme();
   applyUnits(sp.units && typeof sp.units === 'object' ? sp.units : {}); // triggers rebuild and paint
   applyingPreset = false;
   const log = currentLog();
   rebuild(log);
-  paint(log ? sampleAt(log, play.t) : {});
+  paintAll();
+}
+
+// Clean one saved prefs block. Bad or missing values fall back to defaults.
+function cleanPrefs(sp) {
+  const src = sp && typeof sp === 'object' ? sp : {};
+  const theme = THEMES[src.theme] ? src.theme : 'black';
+  const units = {};
+  if (src.units && typeof src.units === 'object' && !Array.isArray(src.units)) {
+    for (const [k, v] of Object.entries(src.units)) if (typeof v === 'string' && v) units[k] = v;
+  }
+  return {
+    theme,
+    numColor: hexOk(src.numColor) ? src.numColor : THEMES[theme].num,
+    labelColor: hexOk(src.labelColor) ? src.labelColor : THEMES[theme].label,
+    tables: tablesFromSaved(src),
+    units,
+  };
+}
+
+// Preset file for export and import. One file holds all saved presets.
+const PRESET_FILE = 'nissanity-gauge-presets.json';
+
+function exportPresets() {
+  if (!presets.length) {
+    setPresetMsg('No saved presets to export. Save a preset first.');
+    return;
+  }
+  const payload = {
+    app: 'nissanity',
+    kind: 'gauge-presets',
+    version: 1,
+    exported: new Date().toISOString(),
+    presets: presets.map((p) => ({ name: p.name, prefs: cleanPrefs(p.prefs) })),
+  };
+  download(PRESET_FILE, JSON.stringify(payload, null, 2) + '\n', 'application/json');
+  setPresetMsg(`Exported ${presets.length} preset${presets.length === 1 ? '' : 's'} to ${PRESET_FILE}.`);
+}
+
+function parsePresetFile(text) {
+  let data;
+  try {
+    data = JSON.parse(text);
+  } catch {
+    throw new Error('The file is not valid JSON.');
+  }
+  const list = Array.isArray(data) ? data
+    : data && Array.isArray(data.presets) ? data.presets
+    : data && typeof data.name === 'string' && data.prefs ? [data]
+    : null;
+  if (!list) throw new Error('No gauge presets found in this file.');
+  const out = [];
+  for (const raw of list) {
+    if (!raw || typeof raw !== 'object') continue;
+    const name = typeof raw.name === 'string' ? raw.name.trim().slice(0, 40) : '';
+    if (!name || !raw.prefs || typeof raw.prefs !== 'object') continue;
+    out.push({ name, prefs: cleanPrefs(raw.prefs) });
+  }
+  if (!out.length) throw new Error('No gauge presets found in this file.');
+  return out;
+}
+
+function doImportPresets(text) {
+  let list;
+  try {
+    list = parsePresetFile(text);
+  } catch (err) {
+    setPresetMsg('Could not import presets: ' + (err && err.message ? err.message : 'unknown error'));
+    return;
+  }
+  let added = 0;
+  let updated = 0;
+  let activeChanged = false;
+  for (const item of list) {
+    const existing = presets.find((p) => p.name.toLowerCase() === item.name.toLowerCase());
+    if (existing) {
+      existing.prefs = item.prefs;
+      updated++;
+      if (existing.id === activePreset) activeChanged = true;
+    } else {
+      const id = 'p-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6);
+      presets.push({ id, name: item.name, prefs: item.prefs });
+      added++;
+    }
+  }
+  // If the loaded preset was updated, the setup on screen no longer matches it.
+  if (activeChanged) activePreset = '';
+  savePresets();
+  renderPresetOptions();
+  const parts = [];
+  if (added) parts.push(`added ${added}`);
+  if (updated) parts.push(`updated ${updated}`);
+  setPresetMsg(`Imported ${list.length} preset${list.length === 1 ? '' : 's'} (${parts.join(', ')}). Pick one in the list to load it.`);
 }
 
 function renderPresetOptions() {
@@ -147,16 +291,19 @@ function doDeletePreset() {
   setPresetMsg(`Deleted preset "${name}". The current setup stays as it is.`);
 }
 
+/* ---------- Runtime state ---------- */
+
 const ui = {};
-let radials = [];
-let bars = [];
-let graphViews = []; // one per drawn graph card (single channel or combined)
-let shiftLeds = [];
+let tableViews = []; // one view set per table: dials, bars, graphs
+let tableInputs = []; // time slider per table
+let tableLabels = []; // time label per table
+let times = new Array(TABLE_COUNT).fill(0); // log time per table
+let rawViews = []; // raw numbers at the bottom
+let rawTime = 0; // log time of the raw data panel
 let sourceId = null; // log id, or null when no logs exist
 let builtId = null;
-let play = { t: 0, playing: false };
-let drag = null; // { svg, pointerId } while a graph is being dragged
-let timer = 0;
+let play = { t: 0, playing: false }; // top bar play time
+let drag = null; // { svg, pointerId, table } while a graph is being dragged
 let last = 0;
 
 function logDuration(log) {
@@ -242,107 +389,7 @@ function rangeFor(col, unit) {
   return fitRange(lo, hi);
 }
 
-/* ---------- Sources ---------- */
-
-function refreshSources() {
-  if (!ui.source) return;
-  const logs = getLogs();
-  if (sourceId && !logs.some((l) => l.id === sourceId)) sourceId = null;
-  if (!sourceId && logs.length) {
-    sourceId = logs[0].id;
-    play.t = 0;
-    play.playing = false;
-  }
-  if (!logs.length) {
-    ui.source.innerHTML = '<option value="">No logs — add one in Data Logging</option>';
-    ui.source.value = '';
-    ui.source.disabled = true;
-  } else {
-    ui.source.innerHTML = logs.map((log) =>
-      `<option value="${escapeHtml(log.id)}"${log.id === sourceId ? ' selected' : ''}>${escapeHtml(log.name)}${log.imported ? ' (CSV)' : log.live ? ' (live)' : ''} · ${logDuration(log).toFixed(1)} s</option>`
-    ).join('');
-    ui.source.value = sourceId;
-    ui.source.disabled = false;
-  }
-  const log = currentLog();
-  if ((log ? log.id : null) !== builtId) rebuild(log);
-  syncControls();
-  syncTimeLabel();
-}
-
-function syncControls() {
-  if (!ui.play) return;
-  const log = currentLog();
-  ui.play.textContent = play.playing ? '❚❚ Pause' : '▶ Play';
-  ui.play.disabled = !log;
-  ui.scrub.disabled = !log;
-  if (log) {
-    const dur = Math.max(0.01, logDuration(log));
-    if (play.t > dur) play.t = 0;
-    ui.scrub.min = '0';
-    ui.scrub.max = String(dur);
-    ui.scrub.step = String(Math.max(0.01, dur / 1000));
-    ui.scrub.value = String(play.t);
-  } else {
-    play.playing = false;
-    play.t = 0;
-    ui.scrub.min = '0';
-    ui.scrub.max = '1';
-    ui.scrub.value = '0';
-  }
-}
-
-function syncTimeLabel() {
-  if (!ui.timeLabel) return;
-  const log = currentLog();
-  if (!log) {
-    ui.timeLabel.textContent = 'no log';
-    return;
-  }
-  ui.timeLabel.textContent = `${play.t.toFixed(1)} / ${logDuration(log).toFixed(1)} s`;
-}
-
-function setSource(id) {
-  sourceId = id || null;
-  play.t = 0;
-  play.playing = false;
-  if (ui.source) ui.source.value = sourceId || '';
-  const log = currentLog();
-  if ((log ? log.id : null) !== builtId) rebuild(log);
-  syncControls();
-  syncTimeLabel();
-  paint(log ? sampleAt(log, play.t) : {});
-}
-
-subscribeLogs(() => {
-  if (ui.source) refreshSources();
-});
-
-/* ---------- Theme ---------- */
-
-function applyTheme() {
-  if (!ui.root) return;
-  const t = THEMES[prefs.theme] || THEMES.black;
-  if (!prefs.numColor) prefs.numColor = t.num;
-  if (!prefs.labelColor) prefs.labelColor = t.label;
-  for (const name of Object.keys(THEMES)) ui.root.classList.toggle('gauge-theme-' + name, name === prefs.theme);
-  ui.root.style.setProperty('--g-num', prefs.numColor);
-  ui.root.style.setProperty('--g-label', prefs.labelColor);
-  if (ui.numColor) ui.numColor.value = prefs.numColor;
-  if (ui.labelColor) ui.labelColor.value = prefs.labelColor;
-}
-
-function syncPrefsUi() {
-  if (!ui.setup) return;
-  for (const b of ui.setup.querySelectorAll('[data-theme]')) {
-    b.classList.toggle('on', b.dataset.theme === prefs.theme);
-  }
-  for (const b of ui.setup.querySelectorAll('[data-graph-mode]')) {
-    b.classList.toggle('on', b.dataset.graphMode === prefs.graphMode);
-  }
-}
-
-/* ---------- Markup ---------- */
+/* ---------- Markup helpers ---------- */
 
 function polar(r, deg) {
   const a = (deg * Math.PI) / 180;
@@ -385,50 +432,32 @@ function radialMarkup(spec) {
 
   const name = escapeHtml(spec.label);
   const k = escapeHtml(spec.key);
+  const uid = escapeHtml(spec.uid || spec.key);
 
   return `
-    <div class="gauge radial${spec.big ? ' big' : ''}" data-key="${k}">
+    <div class="gauge radial" data-key="${k}">
       <svg viewBox="0 0 220 216" class="gauge-svg" role="img" aria-label="${name}">
         <defs>
-          <radialGradient id="face-${k}" cx="50%" cy="40%" r="68%">
+          <radialGradient id="face-${uid}" cx="50%" cy="40%" r="68%">
             <stop offset="0%" style="stop-color:var(--g-face-hi)"/>
             <stop offset="100%" style="stop-color:var(--g-face)"/>
           </radialGradient>
-          <linearGradient id="grad-${k}" x1="0%" y1="100%" x2="100%" y2="0%">
+          <linearGradient id="grad-${uid}" x1="0%" y1="100%" x2="100%" y2="0%">
             <stop offset="0%" stop-color="#1d4ed8"/>
             <stop offset="55%" stop-color="${spec.color}"/>
             <stop offset="100%" stop-color="#bae6fd"/>
           </linearGradient>
         </defs>
-        <circle cx="${CX}" cy="${CY}" r="101" fill="url(#face-${k})" class="gauge-face"/>
+        <circle cx="${CX}" cy="${CY}" r="101" fill="url(#face-${uid})" class="gauge-face"/>
         <circle cx="${CX}" cy="${CY}" r="101" class="gauge-rim"/>
         <path d="${total}" class="gauge-track" pathLength="100"/>
         ${red}
-        <path d="${total}" class="gauge-arc" pathLength="100" style="stroke:url(#grad-${k})"/>
+        <path d="${total}" class="gauge-arc" pathLength="100" style="stroke:url(#grad-${uid})"/>
         ${ticks}
         <text x="${CX}" y="92" class="gauge-name">${name}</text>
         <text x="${CX}" y="124" class="gauge-num">--</text>
         <text x="${CX}" y="143" class="gauge-unit">${escapeHtml(spec.unit)}</text>
       </svg>
-    </div>`;
-}
-
-function gaugeCard(spec) {
-  if (!spec.big) {
-    return `<div class="panel gauge-card">${radialMarkup(spec)}</div>`;
-  }
-  let leds = '';
-  if (spec.key === 'rpm') {
-    for (let i = 0; i < SHIFT_LED_COUNT; i++) {
-      const threshold = 3600 + i * 300;
-      const cls = i < 7 ? 'low' : i < 10 ? 'mid' : 'high';
-      leds += `<span class="${cls}" data-threshold="${threshold}"></span>`;
-    }
-  }
-  return `
-    <div class="panel gauge-card big">
-      ${radialMarkup(spec)}
-      ${leds ? `<div class="shift-lights" aria-hidden="true">${leds}</div>` : ''}
     </div>`;
 }
 
@@ -513,13 +542,73 @@ function combinedMarkup(specs, samples) {
     </div>`;
 }
 
-// Build the gauge sets for one log. The user picks which channels go to gauges and to graphs.
+function rawMarkup(specs) {
+  if (!specs.length) return '<div class="empty raw-empty">No other channels in this log. Every channel is in a table, or the log has no channels.</div>';
+  return specs.map((sp) => `
+    <div class="raw-item" data-key="${escapeHtml(sp.key)}">
+      <span class="raw-name">${escapeHtml(sp.label)}</span>
+      <span class="raw-val"><b>--</b><i>${escapeHtml(sp.unit)}</i></span>
+    </div>`).join('');
+}
+
+/* ---------- Build the tables ---------- */
+
+function tablePanel(i, specs, samples, log) {
+  const t = prefs.tables[i];
+  const present = t.keys.filter((k) => specs.some((s) => s.key === k)).slice(0, MAX_VALUES);
+  const actSpecs = present.map((k) => specs.find((s) => s.key === k));
+  const pick = specs.length
+    ? specs.map((sp) => {
+      const on = t.keys.includes(sp.key);
+      return `<button class="chip${on ? ' on' : ''}" data-tpick="${escapeHtml(sp.key)}" data-table="${i}" aria-pressed="${on}"><i class="pick-dot" style="background:${sp.color}"></i>${escapeHtml(sp.label)}</button>`;
+    }).join('')
+    : '<span class="hint">No channels in this log.</span>';
+
+  let body;
+  if (!actSpecs.length) {
+    body = '<div class="empty graph-empty">No values in this table. Pick up to 4 channels above.</div>';
+  } else if (t.mode === 'gauges') {
+    const dials = actSpecs.map((sp) => ({ ...sp, uid: `t${i}-${sp.key}` }));
+    body = `<div class="table-dials cols-${Math.min(dials.length, 2)}">${dials.map(radialMarkup).join('')}</div>`;
+  } else if (t.mode === 'bars') {
+    body = `<div class="table-bars cols-${Math.min(actSpecs.length, 2)}">${actSpecs.map(barMarkup).join('')}</div>`;
+  } else if (t.combined && actSpecs.length > 1) {
+    body = `<div class="table-graphs single">${combinedMarkup(actSpecs, samples)}</div>`;
+  } else {
+    body = `<div class="table-graphs cols-${Math.min(actSpecs.length, 2)}">${actSpecs.map((sp) => graphMarkup(sp, samples)).join('')}</div>`;
+  }
+
+  const dur = log ? logDuration(log) : 1;
+  return `
+    <div class="panel gauge-table" data-table="${i}">
+      <div class="panel-head table-head">
+        <h3>Table ${i + 1}</h3>
+        <div class="chip-group" role="group" aria-label="Table ${i + 1} view">
+          ${MODES.map((m) => `<button class="chip${t.mode === m ? ' on' : ''}" data-tmode="${m}" data-table="${i}">${MODE_LABEL[m]}</button>`).join('')}
+        </div>
+        ${t.mode === 'graph' ? `<div class="chip-group" role="group" aria-label="Table ${i + 1} graph layout">
+          <button class="chip${t.combined ? '' : ' on'}" data-tcombined="separate" data-table="${i}">Separate</button>
+          <button class="chip${t.combined ? ' on' : ''}" data-tcombined="combined" data-table="${i}">Combined</button>
+        </div>` : ''}
+        <span class="hint table-count">${actSpecs.length}/${MAX_VALUES}</span>
+      </div>
+      <div class="setup-row table-pick">${pick}</div>
+      <div class="table-msg hint" role="status"></div>
+      <div class="table-body">${body}</div>
+      <div class="table-slider-row">
+        <input type="range" class="throttle-slider scrub table-scrub" data-table="${i}" min="0" max="${dur || 1}" step="${Math.max(0.01, dur / 1000)}" value="${times[i]}" aria-label="Table ${i + 1} log position"${log ? '' : ' disabled'}>
+        <span class="drive-val table-time">no log</span>
+      </div>
+    </div>`;
+}
+
+// Build the 6 tables and the raw data panel for one log.
 function rebuild(log) {
   builtId = log ? log.id : null;
-  radials = [];
-  bars = [];
-  graphViews = [];
-  shiftLeds = [];
+  tableViews = [];
+  tableInputs = [];
+  tableLabels = [];
+  rawViews = [];
 
   const cols = columnsOf(log);
   const specs = cols.map((col, i) => {
@@ -539,87 +628,69 @@ function rebuild(log) {
     };
   });
   const byKey = new Map(specs.map((s) => [s.key, s]));
-  const samples = log ? log.samples : [];
+  const samples = log && log.samples ? log.samples : [];
 
-  // Channel pickers
-  const chip = (kind, sp) => {
-    const hidden = (kind === 'gauge' ? prefs.hideGauge : prefs.hideGraph).includes(sp.key);
-    return `<button class="chip${hidden ? '' : ' on'}" data-pick="${kind}" data-key="${escapeHtml(sp.key)}" aria-pressed="${hidden ? 'false' : 'true'}"><i class="pick-dot" style="background:${sp.color}"></i>${escapeHtml(sp.label)}</button>`;
-  };
-  ui.pickGauges.innerHTML = specs.length
-    ? specs.map((sp) => chip('gauge', sp)).join('')
-    : '<span class="hint">No channels in this log.</span>';
-  ui.pickGraphs.innerHTML = specs.length
-    ? specs.map((sp) => chip('graph', sp)).join('')
-    : '<span class="hint">No channels in this log.</span>';
-  syncPrefsUi();
+  ui.tables.innerHTML = prefs.tables.map((_, i) => tablePanel(i, specs, samples, log)).join('');
 
-  // Gauges: selected channels. Preferred keys become radial gauges (up to 4), the rest bars.
-  const gaugeSpecs = specs.filter((s) => !prefs.hideGauge.includes(s.key));
-  const radialSpecs = [];
-  for (const key of RADIAL_PREF) {
-    if (radialSpecs.length >= RADIAL_COUNT) break;
-    const sp = gaugeSpecs.find((s) => s.key === key);
-    if (sp) radialSpecs.push(sp);
-  }
-  for (const sp of gaugeSpecs) {
-    if (radialSpecs.length >= RADIAL_COUNT) break;
-    if (!radialSpecs.includes(sp)) radialSpecs.push(sp);
-  }
-  if (radialSpecs.length) radialSpecs[0].big = true;
-  const radialKeys = new Set(radialSpecs.map((s) => s.key));
-  const barSpecs = gaugeSpecs.filter((s) => !radialKeys.has(s.key));
+  const panels = [...ui.tables.querySelectorAll('.gauge-table')];
+  for (let i = 0; i < TABLE_COUNT; i++) {
+    const panel = panels[i];
+    const t = prefs.tables[i];
+    const body = panel.querySelector('.table-body');
+    const tv = { dials: [], bars: [], graphs: [] };
+    const active = t.keys.filter((k) => byKey.has(k)).slice(0, MAX_VALUES);
 
-  ui.radials.innerHTML = radialSpecs.length
-    ? radialSpecs.map(gaugeCard).join('')
-    : '<div class="empty graph-empty">No gauges selected. Pick channels in "Gauges show" above.</div>';
-  ui.bars.innerHTML = barSpecs.map(barMarkup).join('');
-  ui.barsPanel.hidden = barSpecs.length === 0;
-
-  // Graphs: selected channels, either one per card or combined in one card.
-  const graphSpecs = specs.filter((s) => !prefs.hideGraph.includes(s.key));
-  if (!graphSpecs.length) {
-    ui.graphs.innerHTML = '<div class="empty graph-empty">No graphs selected. Pick channels in "Graphs show" above.</div>';
-  } else if (prefs.graphMode === 'combined') {
-    ui.graphs.innerHTML = combinedMarkup(graphSpecs, samples);
-    const card = ui.graphs.querySelector('.graph-card');
-    if (card) {
-      graphViews.push({
-        keys: graphSpecs.map((s) => s.key),
-        specs: new Map(graphSpecs.map((s) => [s.key, s])),
-        cursor: card.querySelector('.graph-cursor'),
-        vals: new Map([...card.querySelectorAll('[data-leg]')].map((el) => [el.dataset.leg, el])),
-      });
+    if (t.mode === 'gauges') {
+      tv.dials = [...body.querySelectorAll('.gauge.radial')].map((g) => ({
+        spec: byKey.get(g.dataset.key),
+        arc: g.querySelector('.gauge-arc'),
+        num: g.querySelector('.gauge-num'),
+      }));
+    } else if (t.mode === 'bars') {
+      tv.bars = [...body.querySelectorAll('.bar-gauge')].map((b) => ({
+        spec: byKey.get(b.dataset.key),
+        el: b,
+        fill: b.querySelector('.bar-fill'),
+        val: b.querySelector('.bar-val b'),
+      }));
+    } else if (t.combined && active.length > 1) {
+      const card = body.querySelector('.graph-card');
+      if (card) {
+        tv.graphs.push({
+          keys: active.slice(),
+          specs: new Map(active.map((k) => [k, byKey.get(k)])),
+          cursor: card.querySelector('.graph-cursor'),
+          vals: new Map([...card.querySelectorAll('[data-leg]')].map((el) => [el.dataset.leg, el])),
+        });
+      }
+    } else {
+      for (const card of body.querySelectorAll('.graph-card')) {
+        const sp = byKey.get(card.dataset.key);
+        if (!sp) continue;
+        tv.graphs.push({
+          keys: [sp.key],
+          specs: new Map([[sp.key, sp]]),
+          cursor: card.querySelector('.graph-cursor'),
+          vals: new Map([[sp.key, card.querySelector('.graph-val b')]]),
+        });
+      }
     }
-  } else {
-    ui.graphs.innerHTML = graphSpecs.map((sp) => graphMarkup(sp, samples)).join('');
-    for (const card of ui.graphs.querySelectorAll('.graph-card')) {
-      const sp = byKey.get(card.dataset.key);
-      if (!sp) continue;
-      graphViews.push({
-        keys: [sp.key],
-        specs: new Map([[sp.key, sp]]),
-        cursor: card.querySelector('.graph-cursor'),
-        vals: new Map([[sp.key, card.querySelector('.graph-val b')]]),
-      });
-    }
-  }
-  ui.graphHint.textContent = prefs.graphMode === 'combined'
-    ? 'one graph with all selected channels · each line uses its own scale · drag the line to move the time'
-    : 'one graph per selected channel · drag the line on any graph to move the time';
 
-  radials = [...ui.radials.querySelectorAll('.gauge.radial')].map((g) => ({
-    spec: byKey.get(g.dataset.key),
-    arc: g.querySelector('.gauge-arc'),
-    num: g.querySelector('.gauge-num'),
+    tableViews.push(tv);
+    tableInputs.push(panel.querySelector('.table-scrub'));
+    tableLabels.push(panel.querySelector('.table-time'));
+  }
+
+  // Raw data: every channel that is not picked in any table.
+  const usedKeys = new Set();
+  for (const t of prefs.tables) for (const k of t.keys) usedKeys.add(k);
+  const rawSpecs = specs.filter((sp) => !usedKeys.has(sp.key));
+  ui.raw.innerHTML = rawMarkup(rawSpecs);
+  if (ui.rawPanel) ui.rawPanel.hidden = !log;
+  rawViews = [...ui.raw.querySelectorAll('.raw-item')].map((el) => ({
+    spec: byKey.get(el.dataset.key),
+    val: el.querySelector('.raw-val b'),
   }));
-  bars = [...ui.bars.querySelectorAll('.bar-gauge')].map((b) => ({
-    spec: byKey.get(b.dataset.key),
-    el: b,
-    fill: b.querySelector('.bar-fill'),
-    val: b.querySelector('.bar-val b'),
-  }));
-  shiftLeds = [...ui.radials.querySelectorAll('.shift-lights span')];
 
   // Unit pickers for every channel that has more than one unit.
   const convertible = specs.filter((s) => canConvert(s.baseUnit, s.key));
@@ -631,6 +702,145 @@ function rebuild(log) {
         ${unitsFor(s.baseUnit, s.key).map((u) => `<option value="${escapeHtml(u)}"${u === s.unit ? ' selected' : ''}>${escapeHtml(u)}</option>`).join('')}
       </select>
     </label>`).join('');
+
+  syncPrefsUi();
+  syncAllSliders();
+}
+
+/* ---------- Sources ---------- */
+
+function resetTimes() {
+  times = new Array(TABLE_COUNT).fill(0);
+  rawTime = 0;
+  play.t = 0;
+  play.playing = false;
+}
+
+function refreshSources() {
+  if (!ui.source) return;
+  const logs = getLogs();
+  if (sourceId && !logs.some((l) => l.id === sourceId)) {
+    sourceId = null;
+    resetTimes();
+  }
+  if (!sourceId && logs.length) {
+    sourceId = logs[0].id;
+    resetTimes();
+  }
+  if (!logs.length) {
+    ui.source.innerHTML = '<option value="">No logs — add one in Data Logging</option>';
+    ui.source.value = '';
+    ui.source.disabled = true;
+  } else {
+    ui.source.innerHTML = logs.map((log) =>
+      `<option value="${escapeHtml(log.id)}"${log.id === sourceId ? ' selected' : ''}>${escapeHtml(log.name)}${log.imported ? ' (CSV)' : log.live ? ' (live)' : ''} · ${logDuration(log).toFixed(1)} s</option>`
+    ).join('');
+    ui.source.value = sourceId;
+    ui.source.disabled = false;
+  }
+  const log = currentLog();
+  if ((log ? log.id : null) !== builtId) rebuild(log);
+  syncPlayButton();
+  syncTimeLabel();
+  paintAll();
+}
+
+function syncPlayButton() {
+  if (!ui.play) return;
+  ui.play.textContent = play.playing ? '❚❚ Pause' : '▶ Play';
+  ui.play.disabled = !currentLog();
+}
+
+function syncTimeLabel() {
+  const log = currentLog();
+  if (!ui.timeLabel) return;
+  if (!log) {
+    ui.timeLabel.textContent = 'no log';
+    return;
+  }
+  ui.timeLabel.textContent = `${play.t.toFixed(1)} / ${logDuration(log).toFixed(1)} s`;
+}
+
+function setTableSlider(i, val) {
+  const inp = tableInputs[i];
+  const lab = tableLabels[i];
+  const log = currentLog();
+  const dur = log ? logDuration(log) : 0;
+  if (inp) {
+    inp.disabled = !log;
+    inp.max = String(dur || 1);
+    inp.step = String(Math.max(0.01, (dur || 1) / 1000));
+    inp.value = String(val);
+  }
+  if (lab) lab.textContent = log ? `${val.toFixed(1)} / ${dur.toFixed(1)} s` : 'no log';
+}
+
+function setRawSlider(val) {
+  if (!ui.rawScrub) return;
+  const log = currentLog();
+  const dur = log ? logDuration(log) : 0;
+  ui.rawScrub.disabled = !log;
+  ui.rawScrub.max = String(dur || 1);
+  ui.rawScrub.step = String(Math.max(0.01, (dur || 1) / 1000));
+  ui.rawScrub.value = String(val);
+  if (ui.rawTimeLabel) ui.rawTimeLabel.textContent = log ? `${val.toFixed(1)} / ${dur.toFixed(1)} s` : 'no log';
+}
+
+function syncAllSliders() {
+  if (!ui.root) return;
+  const log = currentLog();
+  const dur = log ? logDuration(log) : 0;
+  const topDur = dur || 1;
+  if (ui.scrub) {
+    ui.scrub.disabled = !log;
+    ui.scrub.min = '0';
+    ui.scrub.max = String(topDur);
+    ui.scrub.step = String(Math.max(0.01, topDur / 1000));
+    ui.scrub.value = String(clamp(play.t, 0, topDur));
+  }
+  for (let i = 0; i < TABLE_COUNT; i++) {
+    times[i] = clamp(times[i], 0, dur);
+    setTableSlider(i, times[i]);
+  }
+  rawTime = clamp(rawTime, 0, dur);
+  setRawSlider(rawTime);
+}
+
+function setSource(id) {
+  sourceId = id || null;
+  resetTimes();
+  if (ui.source) ui.source.value = sourceId || '';
+  const log = currentLog();
+  if ((log ? log.id : null) !== builtId) rebuild(log);
+  syncPlayButton();
+  syncTimeLabel();
+  syncAllSliders();
+  paintAll();
+}
+
+subscribeLogs(() => {
+  if (ui.source) refreshSources();
+});
+
+/* ---------- Theme ---------- */
+
+function applyTheme() {
+  if (!ui.root) return;
+  const t = THEMES[prefs.theme] || THEMES.black;
+  if (!prefs.numColor) prefs.numColor = t.num;
+  if (!prefs.labelColor) prefs.labelColor = t.label;
+  for (const name of Object.keys(THEMES)) ui.root.classList.toggle('gauge-theme-' + name, name === prefs.theme);
+  ui.root.style.setProperty('--g-num', prefs.numColor);
+  ui.root.style.setProperty('--g-label', prefs.labelColor);
+  if (ui.numColor) ui.numColor.value = prefs.numColor;
+  if (ui.labelColor) ui.labelColor.value = prefs.labelColor;
+}
+
+function syncPrefsUi() {
+  if (!ui.setup) return;
+  for (const b of ui.setup.querySelectorAll('[data-theme]')) {
+    b.classList.toggle('on', b.dataset.theme === prefs.theme);
+  }
 }
 
 /* ---------- Paint ---------- */
@@ -640,28 +850,23 @@ function shownValue(spec, raw) {
   return convert(raw, spec.baseUnit, spec.unit, spec.key);
 }
 
-function paint(state) {
-  for (const g of radials) {
-    const raw = state[g.spec.key];
+function paintViews(tv, state, t, dur) {
+  for (const d of tv.dials) {
+    const raw = state[d.spec.key];
     if (!Number.isFinite(raw)) {
-      g.arc.style.strokeDashoffset = '100';
-      g.num.textContent = '--';
+      d.arc.style.strokeDashoffset = '100';
+      d.num.textContent = '--';
       continue;
     }
-    const val = shownValue(g.spec, raw);
-    const sc = g.spec.range;
+    const val = shownValue(d.spec, raw);
+    const sc = d.spec.range;
     const v = clamp(val, sc.min, sc.max);
     const frac = (v - sc.min) / (sc.max - sc.min);
-    g.arc.style.strokeDashoffset = (100 - frac * 100).toFixed(2);
-    g.num.textContent = fmt(val, g.spec.dec);
+    d.arc.style.strokeDashoffset = (100 - frac * 100).toFixed(2);
+    d.num.textContent = fmt(val, d.spec.dec);
   }
 
-  const rpm = Number.isFinite(state.rpm) ? state.rpm : 0;
-  for (const led of shiftLeds) {
-    led.classList.toggle('on', rpm >= Number(led.dataset.threshold));
-  }
-
-  for (const b of bars) {
+  for (const b of tv.bars) {
     const raw = state[b.spec.key];
     if (!Number.isFinite(raw)) {
       b.fill.style.width = '0%';
@@ -678,10 +883,8 @@ function paint(state) {
     b.el.classList.toggle('warn', b.spec.warn != null && val >= b.spec.warn);
   }
 
-  const log = currentLog();
-  const dur = log ? Math.max(0.01, logDuration(log)) : 1;
-  const x = (2 + clamp(play.t / dur, 0, 1) * 296).toFixed(1);
-  for (const g of graphViews) {
+  const x = (2 + clamp(t / dur, 0, 1) * 296).toFixed(1);
+  for (const g of tv.graphs) {
     for (const key of g.keys) {
       const el = g.vals.get(key);
       if (!el) continue;
@@ -696,6 +899,21 @@ function paint(state) {
   }
 }
 
+function paintAll() {
+  const log = currentLog();
+  const dur = log ? Math.max(0.01, logDuration(log)) : 1;
+  for (let i = 0; i < TABLE_COUNT; i++) {
+    const tv = tableViews[i];
+    if (!tv) continue;
+    paintViews(tv, log ? sampleAt(log, times[i]) : {}, times[i], dur);
+  }
+  const rawState = log ? sampleAt(log, rawTime) : {};
+  for (const r of rawViews) {
+    const raw = rawState[r.spec.key];
+    r.val.textContent = Number.isFinite(raw) ? fmt(shownValue(r.spec, raw), r.spec.dec) : '--';
+  }
+}
+
 function frame() {
   if (!ui.root) return;
   const now = performance.now();
@@ -704,26 +922,30 @@ function frame() {
   if (!(dt > 0)) dt = 0.016;
   dt = Math.min(dt, 0.1);
 
-  let state = {};
   const log = currentLog();
-  if (log && log.samples.length) {
+  if (log && log.samples.length && play.playing && !drag) {
     const dur = logDuration(log);
-    if (play.playing && !drag) {
-      play.t += dt;
-      if (play.t >= dur) {
-        play.t = dur;
-        play.playing = false;
-        syncControls();
-      }
-      ui.scrub.value = String(play.t);
-      syncTimeLabel();
+    play.t = Math.min(dur, play.t + dt);
+    let allDone = play.t >= dur;
+    for (let i = 0; i < TABLE_COUNT; i++) {
+      times[i] = Math.min(dur, times[i] + dt);
+      if (times[i] < dur) allDone = false;
+      setTableSlider(i, times[i]);
     }
-    state = sampleAt(log, play.t);
+    rawTime = Math.min(dur, rawTime + dt);
+    if (rawTime < dur) allDone = false;
+    setRawSlider(rawTime);
+    if (ui.scrub) ui.scrub.value = String(play.t);
+    syncTimeLabel();
+    if (allDone) {
+      play.playing = false;
+      syncPlayButton();
+    }
   }
-  paint(state);
+  paintAll();
 }
 
-/* ---------- Graph dragging (move the time line) ---------- */
+/* ---------- Graph dragging (move that table's time line) ---------- */
 
 function scrubGraphTo(ev) {
   if (!drag) return;
@@ -734,21 +956,22 @@ function scrubGraphTo(ev) {
   const dur = Math.max(0.01, logDuration(log));
   const vbX = ((ev.clientX - rect.left) / rect.width) * 300;
   const frac = clamp((vbX - 2) / 296, 0, 1);
-  play.t = frac * dur;
-  syncControls();
-  syncTimeLabel();
-  paint(sampleAt(log, play.t));
+  times[drag.table] = frac * dur;
+  setTableSlider(drag.table, times[drag.table]);
+  paintAll();
 }
 
 function onGraphDown(ev) {
   const svg = ev.target && ev.target.closest ? ev.target.closest('svg.graph-svg') : null;
   if (!svg || !currentLog()) return;
+  const panel = svg.closest('.gauge-table');
+  if (!panel) return;
   if (ev.button != null && ev.button !== 0) return;
   ev.preventDefault();
-  drag = { svg, pointerId: ev.pointerId };
+  drag = { svg, pointerId: ev.pointerId, table: Number(panel.dataset.table) || 0 };
   try { svg.setPointerCapture(ev.pointerId); } catch { /* synthetic events have no active pointer */ }
   play.playing = false;
-  syncControls();
+  syncPlayButton();
   scrubGraphTo(ev);
 }
 
@@ -765,6 +988,14 @@ function onGraphUp(ev) {
 
 /* ---------- Mount ---------- */
 
+function afterPrefsChange() {
+  savePrefs();
+  markCustom();
+  setPresetMsg('');
+  rebuild(currentLog());
+  paintAll();
+}
+
 export function mount(el) {
   ui.root = el;
 
@@ -773,11 +1004,11 @@ export function mount(el) {
       <span class="drive-label">Gauge source</span>
       <select id="gauge-source" class="value-input gauge-select" aria-label="Gauge source"></select>
       <button class="btn small" id="gauge-play" disabled>▶ Play</button>
-      <input type="range" id="gauge-scrub" class="throttle-slider scrub" min="0" max="1" step="0.1" value="0" disabled aria-label="Log position">
+      <input type="range" id="gauge-scrub" class="throttle-slider scrub" min="0" max="1" step="0.1" value="0" disabled aria-label="Log position for all views">
       <span class="drive-val" id="gauge-time">no log</span>
     </div>
     <div class="panel gauge-setup" id="gauge-setup">
-      <div class="panel-head"><h3>Gauge face &amp; layout</h3><span class="hint">pick what the gauges and graphs show</span></div>
+      <div class="panel-head"><h3>Gauge face &amp; presets</h3><span class="hint">pick the face and colors. Each table picks its own channels and view.</span></div>
       <div class="setup-row">
         <span class="setup-label">Face</span>
         <div class="chip-group" role="group" aria-label="Gauge face">
@@ -787,19 +1018,6 @@ export function mount(el) {
         </div>
         <label class="color-pick">Number color <input type="color" id="gauge-num-color" aria-label="Number color"></label>
         <label class="color-pick">Label color <input type="color" id="gauge-label-color" aria-label="Label color"></label>
-        <span class="setup-label graphs-label">Graphs</span>
-        <div class="chip-group" role="group" aria-label="Graph layout">
-          <button class="chip" data-graph-mode="separate">Separate</button>
-          <button class="chip" data-graph-mode="combined">Combined</button>
-        </div>
-      </div>
-      <div class="setup-row">
-        <span class="setup-label">Gauges show</span>
-        <div class="chip-group pick-group" id="gauge-pick-gauges"></div>
-      </div>
-      <div class="setup-row">
-        <span class="setup-label">Graphs show</span>
-        <div class="chip-group pick-group" id="gauge-pick-graphs"></div>
       </div>
       <div class="setup-row">
         <span class="setup-label">Presets</span>
@@ -807,21 +1025,24 @@ export function mount(el) {
         <input class="value-input preset-name" id="gauge-preset-name" placeholder="Preset name" maxlength="40" spellcheck="false" autocomplete="off" aria-label="Preset name">
         <button class="btn small" id="gauge-preset-save">Save preset</button>
         <button class="btn small" id="gauge-preset-delete" disabled>Delete</button>
+        <button class="btn small" id="gauge-preset-export" title="Save all presets to a JSON file">Export all</button>
+        <button class="btn small" id="gauge-preset-import" title="Load presets from a JSON file">Import</button>
+        <input type="file" id="gauge-preset-file" accept=".json,application/json" hidden>
         <span class="hint" id="gauge-preset-msg" role="status"></span>
       </div>
     </div>
-    <div class="gauge-grid" id="gauge-radials"></div>
-    <div class="panel bars-panel" id="gauge-bars-panel">
-      <div class="panel-head"><h3>Channel bars</h3><span class="hint">gauges that are not dials · amber marks a warning level</span></div>
-      <div class="bars-grid" id="gauge-bars"></div>
+    <div class="gauge-tables" id="gauge-tables"></div>
+    <div class="panel raw-panel" id="gauge-raw-panel">
+      <div class="panel-head"><h3>Raw data</h3><span class="hint">channels not shown in any table · numbers at the raw time</span></div>
+      <div class="raw-grid" id="gauge-raw"></div>
+      <div class="table-slider-row raw-slider-row">
+        <input type="range" id="gauge-raw-scrub" class="throttle-slider scrub" min="0" max="1" step="0.1" value="0" disabled aria-label="Raw data log position">
+        <span class="drive-val" id="gauge-raw-time">no log</span>
+      </div>
     </div>
     <div class="panel units-panel" id="gauge-units-panel" hidden>
-      <div class="panel-head"><h3>Channel units</h3><span class="hint">pick the unit shown on the gauges and graphs</span></div>
+      <div class="panel-head"><h3>Channel units</h3><span class="hint">pick the unit shown in tables and raw data</span></div>
       <div class="units-grid" id="gauge-units"></div>
-    </div>
-    <div class="panel graphs-panel">
-      <div class="panel-head"><h3>Graphs</h3><span class="hint" id="gauge-graph-hint">drag the line on any graph to move the time</span></div>
-      <div class="graph-grid" id="gauge-graphs"></div>
     </div>
   `;
 
@@ -832,18 +1053,19 @@ export function mount(el) {
   ui.setup = el.querySelector('#gauge-setup');
   ui.numColor = el.querySelector('#gauge-num-color');
   ui.labelColor = el.querySelector('#gauge-label-color');
-  ui.pickGauges = el.querySelector('#gauge-pick-gauges');
-  ui.pickGraphs = el.querySelector('#gauge-pick-graphs');
   ui.presetSelect = el.querySelector('#gauge-preset-select');
   ui.presetName = el.querySelector('#gauge-preset-name');
   ui.presetSave = el.querySelector('#gauge-preset-save');
   ui.presetDelete = el.querySelector('#gauge-preset-delete');
+  ui.presetExport = el.querySelector('#gauge-preset-export');
+  ui.presetImport = el.querySelector('#gauge-preset-import');
+  ui.presetFile = el.querySelector('#gauge-preset-file');
   ui.presetMsg = el.querySelector('#gauge-preset-msg');
-  ui.radials = el.querySelector('#gauge-radials');
-  ui.barsPanel = el.querySelector('#gauge-bars-panel');
-  ui.bars = el.querySelector('#gauge-bars');
-  ui.graphs = el.querySelector('#gauge-graphs');
-  ui.graphHint = el.querySelector('#gauge-graph-hint');
+  ui.tables = el.querySelector('#gauge-tables');
+  ui.rawPanel = el.querySelector('#gauge-raw-panel');
+  ui.raw = el.querySelector('#gauge-raw');
+  ui.rawScrub = el.querySelector('#gauge-raw-scrub');
+  ui.rawTimeLabel = el.querySelector('#gauge-raw-time');
   ui.unitsPanel = el.querySelector('#gauge-units-panel');
   ui.units = el.querySelector('#gauge-units');
 
@@ -863,30 +1085,64 @@ export function mount(el) {
       savePrefs();
       markCustom();
       setPresetMsg('');
+    }
+  });
+
+  // Table controls: view mode, combined graphs, channel picks and time sliders.
+  ui.tables.addEventListener('click', (e) => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    const i = Number(b.dataset.table);
+    const t = prefs.tables[i];
+    if (!t) return;
+    if (b.dataset.tmode) {
+      if (!MODES.includes(b.dataset.tmode) || t.mode === b.dataset.tmode) return;
+      t.mode = b.dataset.tmode;
+      afterPrefsChange();
       return;
     }
-    if (b.dataset.graphMode) {
-      if (prefs.graphMode === b.dataset.graphMode) return;
-      prefs.graphMode = b.dataset.graphMode;
-      savePrefs();
-      markCustom();
-      setPresetMsg('');
-      const log = currentLog();
-      rebuild(log);
-      paint(log ? sampleAt(log, play.t) : {});
+    if (b.dataset.tcombined) {
+      const v = b.dataset.tcombined === 'combined';
+      if (t.combined === v) return;
+      t.combined = v;
+      afterPrefsChange();
       return;
     }
-    if (b.dataset.pick) {
-      const arr = b.dataset.pick === 'gauge' ? prefs.hideGauge : prefs.hideGraph;
-      const key = b.dataset.key;
-      const i = arr.indexOf(key);
-      if (i >= 0) arr.splice(i, 1); else arr.push(key);
-      savePrefs();
-      markCustom();
-      setPresetMsg('');
-      const log = currentLog();
-      rebuild(log);
-      paint(log ? sampleAt(log, play.t) : {});
+    if (b.dataset.tpick) {
+      const key = b.dataset.tpick;
+      const idx = t.keys.indexOf(key);
+      if (idx >= 0) {
+        t.keys.splice(idx, 1);
+      } else {
+        if (t.keys.length >= MAX_VALUES) {
+          const msg = b.closest('.gauge-table').querySelector('.table-msg');
+          if (msg) msg.textContent = `Table ${i + 1} is full (${MAX_VALUES} values). Remove one first.`;
+          return;
+        }
+        t.keys.push(key);
+      }
+      afterPrefsChange();
+    }
+  });
+
+  el.addEventListener('input', (e) => {
+    const t = e.target;
+    const log = currentLog();
+    if (!log) return;
+    const dur = logDuration(log);
+    if (t.classList && t.classList.contains('table-scrub')) {
+      const i = Number(t.dataset.table);
+      times[i] = clamp(Number(t.value) || 0, 0, dur);
+      play.playing = false;
+      syncPlayButton();
+      setTableSlider(i, times[i]);
+      paintAll();
+    } else if (t === ui.rawScrub) {
+      rawTime = clamp(Number(t.value) || 0, 0, dur);
+      play.playing = false;
+      syncPlayButton();
+      setRawSlider(rawTime);
+      paintAll();
     }
   });
 
@@ -931,6 +1187,22 @@ export function mount(el) {
     }
   });
   ui.presetDelete.addEventListener('click', doDeletePreset);
+  ui.presetExport.addEventListener('click', exportPresets);
+  ui.presetImport.addEventListener('click', () => {
+    ui.presetFile.value = '';
+    ui.presetFile.click();
+  });
+  ui.presetFile.addEventListener('change', async () => {
+    const file = ui.presetFile.files && ui.presetFile.files[0];
+    if (!file) return;
+    try {
+      doImportPresets(await readFileText(file));
+    } catch (err) {
+      setPresetMsg('Could not read the file: ' + (err && err.message ? err.message : 'unknown error'));
+    } finally {
+      ui.presetFile.value = '';
+    }
+  });
 
   ui.units.addEventListener('change', (e) => {
     const sel = e.target.closest('[data-unit-key]');
@@ -941,9 +1213,8 @@ export function mount(el) {
   });
 
   subscribeUnits(() => {
-    const log = currentLog();
-    rebuild(log);
-    paint(log ? sampleAt(log, play.t) : {});
+    rebuild(currentLog());
+    paintAll();
   });
 
   ui.source.addEventListener('change', () => setSource(ui.source.value));
@@ -952,29 +1223,46 @@ export function mount(el) {
     const log = currentLog();
     if (!log) return;
     const dur = logDuration(log);
-    if (!play.playing && play.t >= dur) play.t = 0;
-    play.playing = !play.playing;
-    syncControls();
+    if (!play.playing) {
+      if (play.t >= dur) play.t = 0;
+      // If every view sits at the end, start them all again from the top.
+      if (times.every((x) => x >= dur) && rawTime >= dur) {
+        times = new Array(TABLE_COUNT).fill(0);
+        rawTime = 0;
+        play.t = 0;
+        syncAllSliders();
+      }
+      play.playing = true;
+    } else {
+      play.playing = false;
+    }
+    syncPlayButton();
   });
 
   ui.scrub.addEventListener('input', () => {
-    play.t = Number(ui.scrub.value) || 0;
+    const log = currentLog();
+    if (!log) return;
+    const dur = logDuration(log);
+    play.t = clamp(Number(ui.scrub.value) || 0, 0, dur);
     play.playing = false;
-    syncControls();
+    times = new Array(TABLE_COUNT).fill(play.t);
+    rawTime = play.t;
+    syncPlayButton();
     syncTimeLabel();
+    syncAllSliders();
+    paintAll();
   });
 
-  // Drag the play line on any graph to move the log time.
-  ui.graphs.addEventListener('pointerdown', onGraphDown);
-  ui.graphs.addEventListener('pointermove', onGraphMove);
-  ui.graphs.addEventListener('pointerup', onGraphUp);
-  ui.graphs.addEventListener('pointercancel', onGraphUp);
+  // Drag the play line on any graph to move that table's time.
+  ui.tables.addEventListener('pointerdown', onGraphDown);
+  ui.tables.addEventListener('pointermove', onGraphMove);
+  ui.tables.addEventListener('pointerup', onGraphUp);
+  ui.tables.addEventListener('pointercancel', onGraphUp);
 
   renderPresetOptions();
   refreshSources();
-  paint({});
   last = performance.now();
-  timer = setInterval(frame, 20);
+  setInterval(frame, 20);
 }
 
 export function show() {
