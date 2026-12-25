@@ -12,7 +12,11 @@
     <header class="topbar">
       <div class="brand">
         <div class="logo" aria-hidden="true">
-          <svg viewBox="0 0 24 24" width="24" height="24"><path d="M13 2 4.5 13.5H11L9.5 22 19 10h-6.5L13 2Z" fill="#ffffff"/></svg>
+          <svg viewBox="0 0 24 24" width="26" height="26" fill="#ffffff" role="img" aria-label="White rabbit">
+            <ellipse cx="8.7" cy="6.3" rx="2.0" ry="5.3" transform="rotate(-13 8.7 6.3)"/>
+            <ellipse cx="15.3" cy="6.3" rx="2.0" ry="5.3" transform="rotate(13 15.3 6.3)"/>
+            <ellipse cx="12" cy="15.7" rx="6.1" ry="5.3"/>
+          </svg>
         </div>
         <div>
           <h1>NISSANITY</h1>
@@ -24,6 +28,7 @@
         <button class="tab" data-tab="log" role="tab">Data Logging</button>
         <button class="tab" data-tab="gauges" role="tab">Gauges</button>
         <button class="tab" data-tab="rom" role="tab">ROM &amp; Definitions</button>
+        <button class="tab" data-tab="flash" role="tab">Flash &amp; Dump</button>
       </nav>
       <div class="status"><span class="dot"></span><span id="clock">--:--:--</span></div>
     </header>
@@ -32,6 +37,7 @@
       <section id="view-log" class="view" aria-label="Data Logging"></section>
       <section id="view-gauges" class="view" aria-label="Gauges"></section>
       <section id="view-rom" class="view" aria-label="ROM &amp; Definitions"></section>
+      <section id="view-flash" class="view" aria-label="Flash &amp; Dump"></section>
     </main>
   </div>
   <script type="module" src="./src/main.js"></script>

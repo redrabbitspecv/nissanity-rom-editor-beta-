@@ -10,30 +10,37 @@ import zlib
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.path.join(ROOT, "assets")
 
-# Lightning bolt from the logo SVG (24 x 24 viewBox).
-BOLT = [(13, 2), (4.5, 13.5), (11, 13.5), (9.5, 22), (19, 10), (12.5, 10)]
-C0 = (29, 78, 216)    # #1d4ed8
-C1 = (103, 232, 249)  # #67e8f9
+C0 = (239, 68, 68)    # #ef4444
+C1 = (185, 28, 28)    # #b91c1c
+
+# White rabbit head: two ears and the head, in a 24 x 24 viewBox.
+# Each shape is (cx, cy, rx, ry, angle_deg).
+RABBIT = [
+    (8.7, 6.3, 2.0, 5.3, -13),   # left ear
+    (15.3, 6.3, 2.0, 5.3, 13),   # right ear
+    (12.0, 15.7, 6.1, 5.3, 0),   # head
+]
 
 
-def in_poly(x, y, pts):
-    inside = False
-    n = len(pts)
-    for i in range(n):
-        x1, y1 = pts[i]
-        x2, y2 = pts[(i + 1) % n]
-        if (y1 > y) != (y2 > y):
-            xi = x1 + (y - y1) * (x2 - x1) / (y2 - y1)
-            if x < xi:
-                inside = not inside
-    return inside
+def in_ellipse(x, y, shape, size):
+    cx, cy, rx, ry, ang = shape
+    k = size / 24
+    cx *= k
+    cy *= k
+    rx *= k
+    ry *= k
+    a = math.radians(ang)
+    dx = x - cx
+    dy = y - cy
+    u = dx * math.cos(a) + dy * math.sin(a)
+    v = -dx * math.sin(a) + dy * math.cos(a)
+    return (u / rx) ** 2 + (v / ry) ** 2 <= 1.0
 
 
 def render(n, ss=4):
     """Return n x n RGBA rows, anti-aliased by supersampling."""
     size = n * ss
     r = 0.22 * size
-    bolt = [(px * size / 24, py * size / 24) for px, py in BOLT]
     rows = []
     for py in range(n):
         row = []
@@ -50,8 +57,8 @@ def render(n, ss=4):
                         continue
                     t = (x + y) / (2 * size)
                     col = [C0[k] + (C1[k] - C0[k]) * t for k in range(3)]
-                    if in_poly(x, y, bolt):
-                        col = [245, 250, 255]
+                    if any(in_ellipse(x, y, sh, size) for sh in RABBIT):
+                        col = [255, 255, 255]
                     acc[0] += col[0]
                     acc[1] += col[1]
                     acc[2] += col[2]

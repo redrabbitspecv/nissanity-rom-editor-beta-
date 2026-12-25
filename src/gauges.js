@@ -1,6 +1,8 @@
 // Gauges: radial gauges, bar gauges and per-channel graphs driven by playback of a saved or imported log.
-// Every column in the log gets a gauge and a graph.
-import { clamp, fmt, escapeHtml } from './util.js';
+// The user picks which channels show as gauges and which show as graphs, can show graphs one per
+// channel or combined in one graph, can drag the play line on any graph, and can pick a gauge face
+// (black, white, silver) with custom number and label colors.
+import { clamp, fmt, escapeHtml, storageGet, storageSet } from './util.js';
 import { getLogs, subscribe as subscribeLogs } from './logbook.js';
 import { convert, unitsFor, canConvert, getUnit, setUnit, subscribeUnits } from './units.js';
 
@@ -11,21 +13,45 @@ const CY = 108;
 const R = 82;
 const SHIFT_LED_COUNT = 12;
 
-// Preferred order for the big radial gauges. Other columns fill the rest.
+// Preferred order for the big radial gauges. Other selected channels fill the rest.
 const RADIAL_PREF = ['rpm', 'speed', 'boost', 'afr', 'target_afr'];
 const RADIAL_COUNT = 4;
 
 const COLORS = ['#38bdf8', '#60a5fa', '#22d3ee', '#818cf8', '#fbbf24', '#34d399', '#a78bfa', '#2dd4bf',
   '#fb7185', '#f472b6', '#f87171', '#fca5a5', '#93c5fd', '#67e8f9', '#c4b5fd', '#fde68a', '#6ee7b7', '#fda4af'];
 
+// Default number and label colors for each gauge face.
+const THEMES = {
+  black: { num: '#f0f9ff', label: '#8fb6e6' },
+  white: { num: '#0f172a', label: '#475569' },
+  silver: { num: '#0b1220', label: '#1f2937' },
+};
+
+// Saved view options (theme, font colors, graph mode, hidden channels).
+const saved = storageGet('gaugePrefs', {}) || {};
+const hexOk = (v) => typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v);
+const prefs = {
+  theme: THEMES[saved.theme] ? saved.theme : 'black',
+  numColor: hexOk(saved.numColor) ? saved.numColor : '',
+  labelColor: hexOk(saved.labelColor) ? saved.labelColor : '',
+  graphMode: saved.graphMode === 'combined' ? 'combined' : 'separate',
+  hideGauge: Array.isArray(saved.hideGauge) ? saved.hideGauge.filter((k) => typeof k === 'string') : [],
+  hideGraph: Array.isArray(saved.hideGraph) ? saved.hideGraph.filter((k) => typeof k === 'string') : [],
+};
+
+function savePrefs() {
+  storageSet('gaugePrefs', prefs);
+}
+
 const ui = {};
 let radials = [];
 let bars = [];
-let graphs = [];
+let graphViews = []; // one per drawn graph card (single channel or combined)
 let shiftLeds = [];
 let sourceId = null; // log id, or null when no logs exist
 let builtId = null;
 let play = { t: 0, playing: false };
+let drag = null; // { svg, pointerId } while a graph is being dragged
 let timer = 0;
 let last = 0;
 
@@ -124,12 +150,12 @@ function refreshSources() {
     play.playing = false;
   }
   if (!logs.length) {
-    ui.source.innerHTML = '<option value="">No logs — import a CSV in Data Logging</option>';
+    ui.source.innerHTML = '<option value="">No logs — add one in Data Logging</option>';
     ui.source.value = '';
     ui.source.disabled = true;
   } else {
     ui.source.innerHTML = logs.map((log) =>
-      `<option value="${escapeHtml(log.id)}"${log.id === sourceId ? ' selected' : ''}>${escapeHtml(log.name)}${log.imported ? ' (CSV)' : ''} · ${logDuration(log).toFixed(1)} s</option>`
+      `<option value="${escapeHtml(log.id)}"${log.id === sourceId ? ' selected' : ''}>${escapeHtml(log.name)}${log.imported ? ' (CSV)' : log.live ? ' (live)' : ''} · ${logDuration(log).toFixed(1)} s</option>`
     ).join('');
     ui.source.value = sourceId;
     ui.source.disabled = false;
@@ -181,11 +207,36 @@ function setSource(id) {
   if ((log ? log.id : null) !== builtId) rebuild(log);
   syncControls();
   syncTimeLabel();
+  paint(log ? sampleAt(log, play.t) : {});
 }
 
 subscribeLogs(() => {
   if (ui.source) refreshSources();
 });
+
+/* ---------- Theme ---------- */
+
+function applyTheme() {
+  if (!ui.root) return;
+  const t = THEMES[prefs.theme] || THEMES.black;
+  if (!prefs.numColor) prefs.numColor = t.num;
+  if (!prefs.labelColor) prefs.labelColor = t.label;
+  for (const name of Object.keys(THEMES)) ui.root.classList.toggle('gauge-theme-' + name, name === prefs.theme);
+  ui.root.style.setProperty('--g-num', prefs.numColor);
+  ui.root.style.setProperty('--g-label', prefs.labelColor);
+  if (ui.numColor) ui.numColor.value = prefs.numColor;
+  if (ui.labelColor) ui.labelColor.value = prefs.labelColor;
+}
+
+function syncPrefsUi() {
+  if (!ui.setup) return;
+  for (const b of ui.setup.querySelectorAll('[data-theme]')) {
+    b.classList.toggle('on', b.dataset.theme === prefs.theme);
+  }
+  for (const b of ui.setup.querySelectorAll('[data-graph-mode]')) {
+    b.classList.toggle('on', b.dataset.graphMode === prefs.graphMode);
+  }
+}
 
 /* ---------- Markup ---------- */
 
@@ -229,24 +280,31 @@ function radialMarkup(spec) {
   }
 
   const name = escapeHtml(spec.label);
+  const k = escapeHtml(spec.key);
 
   return `
-    <div class="gauge radial${spec.big ? ' big' : ''}" data-key="${escapeHtml(spec.key)}">
-      <svg viewBox="0 0 220 200" class="gauge-svg" role="img" aria-label="${name}">
+    <div class="gauge radial${spec.big ? ' big' : ''}" data-key="${k}">
+      <svg viewBox="0 0 220 216" class="gauge-svg" role="img" aria-label="${name}">
         <defs>
-          <linearGradient id="grad-${escapeHtml(spec.key)}" x1="0%" y1="100%" x2="100%" y2="0%">
+          <radialGradient id="face-${k}" cx="50%" cy="40%" r="68%">
+            <stop offset="0%" style="stop-color:var(--g-face-hi)"/>
+            <stop offset="100%" style="stop-color:var(--g-face)"/>
+          </radialGradient>
+          <linearGradient id="grad-${k}" x1="0%" y1="100%" x2="100%" y2="0%">
             <stop offset="0%" stop-color="#1d4ed8"/>
             <stop offset="55%" stop-color="${spec.color}"/>
             <stop offset="100%" stop-color="#bae6fd"/>
           </linearGradient>
         </defs>
+        <circle cx="${CX}" cy="${CY}" r="101" fill="url(#face-${k})" class="gauge-face"/>
+        <circle cx="${CX}" cy="${CY}" r="101" class="gauge-rim"/>
         <path d="${total}" class="gauge-track" pathLength="100"/>
         ${red}
-        <path d="${total}" class="gauge-arc" pathLength="100" style="stroke:url(#grad-${escapeHtml(spec.key)})"/>
+        <path d="${total}" class="gauge-arc" pathLength="100" style="stroke:url(#grad-${k})"/>
         ${ticks}
-        <text x="${CX}" y="86" class="gauge-name">${name}</text>
-        <text x="${CX}" y="118" class="gauge-num">--</text>
-        <text x="${CX}" y="136" class="gauge-unit">${escapeHtml(spec.unit)}</text>
+        <text x="${CX}" y="92" class="gauge-name">${name}</text>
+        <text x="${CX}" y="124" class="gauge-num">--</text>
+        <text x="${CX}" y="143" class="gauge-unit">${escapeHtml(spec.unit)}</text>
       </svg>
     </div>`;
 }
@@ -281,7 +339,8 @@ function barMarkup(spec) {
     </div>`;
 }
 
-function tracePath(samples, key, lo, hi) {
+// Line path for one channel inside a 300-wide, h-high viewBox.
+function tracePath(samples, key, lo, hi, h = 80) {
   const n = samples.length;
   if (!n) return '';
   const dur = samples[n - 1].t - samples[0].t || 1;
@@ -296,7 +355,7 @@ function tracePath(samples, key, lo, hi) {
     const v = s[key];
     if (!Number.isFinite(v)) { pen = false; continue; }
     const x = 2 + ((s.t - t0) / dur) * 296;
-    const y = 4 + (1 - clamp((v - lo) / span, 0, 1)) * 72;
+    const y = 4 + (1 - clamp((v - lo) / span, 0, 1)) * (h - 8);
     d += (pen ? 'L' : 'M') + x.toFixed(1) + ' ' + y.toFixed(1) + ' ';
     pen = true;
   }
@@ -305,7 +364,7 @@ function tracePath(samples, key, lo, hi) {
 
 function graphMarkup(spec, samples) {
   const sc = spec.range;
-  const d = tracePath(samples, spec.key, sc.min, sc.max);
+  const d = tracePath(samples, spec.key, sc.min, sc.max, 80);
   const name = escapeHtml(spec.label);
   return `
     <div class="graph-card" data-key="${escapeHtml(spec.key)}">
@@ -316,18 +375,46 @@ function graphMarkup(spec, samples) {
       <svg class="graph-svg" viewBox="0 0 300 80" preserveAspectRatio="none" role="img" aria-label="${name} graph">
         <line x1="0" y1="79" x2="300" y2="79" class="graph-base"/>
         <path class="graph-line" d="${d}" style="stroke:${spec.color}"/>
-        <line class="graph-cursor" x1="0" y1="0" x2="0" y2="80"/>
+        <line class="graph-cursor" x1="2" y1="0" x2="2" y2="80"/>
       </svg>
       <div class="graph-scale"><span>${fmt(sc.min, sc.labDec)}</span><span>${fmt(sc.max, sc.labDec)}</span></div>
     </div>`;
 }
 
-// Build the gauge sets for one log. Every column becomes a gauge and a graph.
+function combinedMarkup(specs, samples) {
+  const lines = specs.map((sp) => {
+    const sc = sp.range;
+    const d = tracePath(samples, sp.key, sc.min, sc.max, 120);
+    return `<path class="graph-line" d="${d}" style="stroke:${sp.color}"/>`;
+  }).join('');
+  const legend = specs.map((sp) => `
+    <span class="graph-leg">
+      <i style="background:${sp.color}"></i>
+      <span>${escapeHtml(sp.label)}</span>
+      <b data-leg="${escapeHtml(sp.key)}">--</b>
+      <em>${escapeHtml(sp.unit)}</em>
+    </span>`).join('');
+  return `
+    <div class="graph-card combined">
+      <div class="graph-head">
+        <span class="graph-name">Combined graph</span>
+        <span class="hint">each line uses its own scale</span>
+      </div>
+      <svg class="graph-svg combined" viewBox="0 0 300 120" preserveAspectRatio="none" role="img" aria-label="Combined graph">
+        <line x1="0" y1="119" x2="300" y2="119" class="graph-base"/>
+        ${lines}
+        <line class="graph-cursor" x1="2" y1="0" x2="2" y2="120"/>
+      </svg>
+      <div class="graph-legend">${legend}</div>
+    </div>`;
+}
+
+// Build the gauge sets for one log. The user picks which channels go to gauges and to graphs.
 function rebuild(log) {
   builtId = log ? log.id : null;
   radials = [];
   bars = [];
-  graphs = [];
+  graphViews = [];
   shiftLeds = [];
 
   const cols = columnsOf(log);
@@ -347,27 +434,76 @@ function rebuild(log) {
       color,
     };
   });
+  const byKey = new Map(specs.map((s) => [s.key, s]));
+  const samples = log ? log.samples : [];
 
-  // Pick radial gauges: preferred keys first, then the other columns in file order.
+  // Channel pickers
+  const chip = (kind, sp) => {
+    const hidden = (kind === 'gauge' ? prefs.hideGauge : prefs.hideGraph).includes(sp.key);
+    return `<button class="chip${hidden ? '' : ' on'}" data-pick="${kind}" data-key="${escapeHtml(sp.key)}" aria-pressed="${hidden ? 'false' : 'true'}"><i class="pick-dot" style="background:${sp.color}"></i>${escapeHtml(sp.label)}</button>`;
+  };
+  ui.pickGauges.innerHTML = specs.length
+    ? specs.map((sp) => chip('gauge', sp)).join('')
+    : '<span class="hint">No channels in this log.</span>';
+  ui.pickGraphs.innerHTML = specs.length
+    ? specs.map((sp) => chip('graph', sp)).join('')
+    : '<span class="hint">No channels in this log.</span>';
+  syncPrefsUi();
+
+  // Gauges: selected channels. Preferred keys become radial gauges (up to 4), the rest bars.
+  const gaugeSpecs = specs.filter((s) => !prefs.hideGauge.includes(s.key));
   const radialSpecs = [];
   for (const key of RADIAL_PREF) {
     if (radialSpecs.length >= RADIAL_COUNT) break;
-    const sp = specs.find((s) => s.key === key);
+    const sp = gaugeSpecs.find((s) => s.key === key);
     if (sp) radialSpecs.push(sp);
   }
-  for (const sp of specs) {
+  for (const sp of gaugeSpecs) {
     if (radialSpecs.length >= RADIAL_COUNT) break;
     if (!radialSpecs.includes(sp)) radialSpecs.push(sp);
   }
   if (radialSpecs.length) radialSpecs[0].big = true;
   const radialKeys = new Set(radialSpecs.map((s) => s.key));
-  const barSpecs = specs.filter((s) => !radialKeys.has(s.key));
+  const barSpecs = gaugeSpecs.filter((s) => !radialKeys.has(s.key));
 
-  ui.radials.innerHTML = radialSpecs.map(gaugeCard).join('');
+  ui.radials.innerHTML = radialSpecs.length
+    ? radialSpecs.map(gaugeCard).join('')
+    : '<div class="empty graph-empty">No gauges selected. Pick channels in "Gauges show" above.</div>';
   ui.bars.innerHTML = barSpecs.map(barMarkup).join('');
-  ui.graphs.innerHTML = specs.map((sp) => graphMarkup(sp, log ? log.samples : [])).join('');
+  ui.barsPanel.hidden = barSpecs.length === 0;
 
-  const byKey = new Map(specs.map((s) => [s.key, s]));
+  // Graphs: selected channels, either one per card or combined in one card.
+  const graphSpecs = specs.filter((s) => !prefs.hideGraph.includes(s.key));
+  if (!graphSpecs.length) {
+    ui.graphs.innerHTML = '<div class="empty graph-empty">No graphs selected. Pick channels in "Graphs show" above.</div>';
+  } else if (prefs.graphMode === 'combined') {
+    ui.graphs.innerHTML = combinedMarkup(graphSpecs, samples);
+    const card = ui.graphs.querySelector('.graph-card');
+    if (card) {
+      graphViews.push({
+        keys: graphSpecs.map((s) => s.key),
+        specs: new Map(graphSpecs.map((s) => [s.key, s])),
+        cursor: card.querySelector('.graph-cursor'),
+        vals: new Map([...card.querySelectorAll('[data-leg]')].map((el) => [el.dataset.leg, el])),
+      });
+    }
+  } else {
+    ui.graphs.innerHTML = graphSpecs.map((sp) => graphMarkup(sp, samples)).join('');
+    for (const card of ui.graphs.querySelectorAll('.graph-card')) {
+      const sp = byKey.get(card.dataset.key);
+      if (!sp) continue;
+      graphViews.push({
+        keys: [sp.key],
+        specs: new Map([[sp.key, sp]]),
+        cursor: card.querySelector('.graph-cursor'),
+        vals: new Map([[sp.key, card.querySelector('.graph-val b')]]),
+      });
+    }
+  }
+  ui.graphHint.textContent = prefs.graphMode === 'combined'
+    ? 'one graph with all selected channels · each line uses its own scale · drag the line to move the time'
+    : 'one graph per selected channel · drag the line on any graph to move the time';
+
   radials = [...ui.radials.querySelectorAll('.gauge.radial')].map((g) => ({
     spec: byKey.get(g.dataset.key),
     arc: g.querySelector('.gauge-arc'),
@@ -378,11 +514,6 @@ function rebuild(log) {
     el: b,
     fill: b.querySelector('.bar-fill'),
     val: b.querySelector('.bar-val b'),
-  }));
-  graphs = [...ui.graphs.querySelectorAll('.graph-card')].map((c) => ({
-    spec: byKey.get(c.dataset.key),
-    cursor: c.querySelector('.graph-cursor'),
-    val: c.querySelector('.graph-val b'),
   }));
   shiftLeds = [...ui.radials.querySelectorAll('.shift-lights span')];
 
@@ -446,11 +577,18 @@ function paint(state) {
   const log = currentLog();
   const dur = log ? Math.max(0.01, logDuration(log)) : 1;
   const x = (2 + clamp(play.t / dur, 0, 1) * 296).toFixed(1);
-  for (const g of graphs) {
-    const raw = state[g.spec.key];
-    g.val.textContent = Number.isFinite(raw) ? fmt(shownValue(g.spec, raw), g.spec.dec) : '--';
-    g.cursor.setAttribute('x1', x);
-    g.cursor.setAttribute('x2', x);
+  for (const g of graphViews) {
+    for (const key of g.keys) {
+      const el = g.vals.get(key);
+      if (!el) continue;
+      const sp = g.specs.get(key);
+      const raw = state[key];
+      el.textContent = Number.isFinite(raw) ? fmt(shownValue(sp, raw), sp.dec) : '--';
+    }
+    if (g.cursor) {
+      g.cursor.setAttribute('x1', x);
+      g.cursor.setAttribute('x2', x);
+    }
   }
 }
 
@@ -466,7 +604,7 @@ function frame() {
   const log = currentLog();
   if (log && log.samples.length) {
     const dur = logDuration(log);
-    if (play.playing) {
+    if (play.playing && !drag) {
       play.t += dt;
       if (play.t >= dur) {
         play.t = dur;
@@ -481,6 +619,48 @@ function frame() {
   paint(state);
 }
 
+/* ---------- Graph dragging (move the time line) ---------- */
+
+function scrubGraphTo(ev) {
+  if (!drag) return;
+  const log = currentLog();
+  if (!log) return;
+  const rect = drag.svg.getBoundingClientRect();
+  if (!rect.width) return;
+  const dur = Math.max(0.01, logDuration(log));
+  const vbX = ((ev.clientX - rect.left) / rect.width) * 300;
+  const frac = clamp((vbX - 2) / 296, 0, 1);
+  play.t = frac * dur;
+  syncControls();
+  syncTimeLabel();
+  paint(sampleAt(log, play.t));
+}
+
+function onGraphDown(ev) {
+  const svg = ev.target && ev.target.closest ? ev.target.closest('svg.graph-svg') : null;
+  if (!svg || !currentLog()) return;
+  if (ev.button != null && ev.button !== 0) return;
+  ev.preventDefault();
+  drag = { svg, pointerId: ev.pointerId };
+  try { svg.setPointerCapture(ev.pointerId); } catch { /* synthetic events have no active pointer */ }
+  play.playing = false;
+  syncControls();
+  scrubGraphTo(ev);
+}
+
+function onGraphMove(ev) {
+  if (!drag || ev.pointerId !== drag.pointerId) return;
+  scrubGraphTo(ev);
+}
+
+function onGraphUp(ev) {
+  if (!drag || ev.pointerId !== drag.pointerId) return;
+  try { drag.svg.releasePointerCapture(ev.pointerId); } catch { /* ignore */ }
+  drag = null;
+}
+
+/* ---------- Mount ---------- */
+
 export function mount(el) {
   ui.root = el;
 
@@ -492,9 +672,35 @@ export function mount(el) {
       <input type="range" id="gauge-scrub" class="throttle-slider scrub" min="0" max="1" step="0.1" value="0" disabled aria-label="Log position">
       <span class="drive-val" id="gauge-time">no log</span>
     </div>
+    <div class="panel gauge-setup" id="gauge-setup">
+      <div class="panel-head"><h3>Gauge face &amp; layout</h3><span class="hint">pick what the gauges and graphs show</span></div>
+      <div class="setup-row">
+        <span class="setup-label">Face</span>
+        <div class="chip-group" role="group" aria-label="Gauge face">
+          <button class="chip" data-theme="black">Black</button>
+          <button class="chip" data-theme="white">White</button>
+          <button class="chip" data-theme="silver">Silver</button>
+        </div>
+        <label class="color-pick">Number color <input type="color" id="gauge-num-color" aria-label="Number color"></label>
+        <label class="color-pick">Label color <input type="color" id="gauge-label-color" aria-label="Label color"></label>
+        <span class="setup-label graphs-label">Graphs</span>
+        <div class="chip-group" role="group" aria-label="Graph layout">
+          <button class="chip" data-graph-mode="separate">Separate</button>
+          <button class="chip" data-graph-mode="combined">Combined</button>
+        </div>
+      </div>
+      <div class="setup-row">
+        <span class="setup-label">Gauges show</span>
+        <div class="chip-group pick-group" id="gauge-pick-gauges"></div>
+      </div>
+      <div class="setup-row">
+        <span class="setup-label">Graphs show</span>
+        <div class="chip-group pick-group" id="gauge-pick-graphs"></div>
+      </div>
+    </div>
     <div class="gauge-grid" id="gauge-radials"></div>
-    <div class="panel bars-panel">
-      <div class="panel-head"><h3>Channel bars</h3><span class="hint">every channel in the log · amber marks a warning level</span></div>
+    <div class="panel bars-panel" id="gauge-bars-panel">
+      <div class="panel-head"><h3>Channel bars</h3><span class="hint">gauges that are not dials · amber marks a warning level</span></div>
       <div class="bars-grid" id="gauge-bars"></div>
     </div>
     <div class="panel units-panel" id="gauge-units-panel" hidden>
@@ -502,7 +708,7 @@ export function mount(el) {
       <div class="units-grid" id="gauge-units"></div>
     </div>
     <div class="panel graphs-panel">
-      <div class="panel-head"><h3>Graphs</h3><span class="hint">one trace per channel · the blue line marks the play position</span></div>
+      <div class="panel-head"><h3>Graphs</h3><span class="hint" id="gauge-graph-hint">drag the line on any graph to move the time</span></div>
       <div class="graph-grid" id="gauge-graphs"></div>
     </div>
   `;
@@ -511,11 +717,66 @@ export function mount(el) {
   ui.play = el.querySelector('#gauge-play');
   ui.scrub = el.querySelector('#gauge-scrub');
   ui.timeLabel = el.querySelector('#gauge-time');
+  ui.setup = el.querySelector('#gauge-setup');
+  ui.numColor = el.querySelector('#gauge-num-color');
+  ui.labelColor = el.querySelector('#gauge-label-color');
+  ui.pickGauges = el.querySelector('#gauge-pick-gauges');
+  ui.pickGraphs = el.querySelector('#gauge-pick-graphs');
   ui.radials = el.querySelector('#gauge-radials');
+  ui.barsPanel = el.querySelector('#gauge-bars-panel');
   ui.bars = el.querySelector('#gauge-bars');
   ui.graphs = el.querySelector('#gauge-graphs');
+  ui.graphHint = el.querySelector('#gauge-graph-hint');
   ui.unitsPanel = el.querySelector('#gauge-units-panel');
   ui.units = el.querySelector('#gauge-units');
+
+  applyTheme();
+
+  ui.setup.addEventListener('click', (e) => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    if (b.dataset.theme) {
+      if (prefs.theme === b.dataset.theme) return;
+      prefs.theme = b.dataset.theme;
+      // A new face brings its own default number and label colors.
+      prefs.numColor = THEMES[prefs.theme].num;
+      prefs.labelColor = THEMES[prefs.theme].label;
+      applyTheme();
+      syncPrefsUi();
+      savePrefs();
+      return;
+    }
+    if (b.dataset.graphMode) {
+      if (prefs.graphMode === b.dataset.graphMode) return;
+      prefs.graphMode = b.dataset.graphMode;
+      savePrefs();
+      const log = currentLog();
+      rebuild(log);
+      paint(log ? sampleAt(log, play.t) : {});
+      return;
+    }
+    if (b.dataset.pick) {
+      const arr = b.dataset.pick === 'gauge' ? prefs.hideGauge : prefs.hideGraph;
+      const key = b.dataset.key;
+      const i = arr.indexOf(key);
+      if (i >= 0) arr.splice(i, 1); else arr.push(key);
+      savePrefs();
+      const log = currentLog();
+      rebuild(log);
+      paint(log ? sampleAt(log, play.t) : {});
+    }
+  });
+
+  ui.numColor.addEventListener('input', () => {
+    if (hexOk(ui.numColor.value)) prefs.numColor = ui.numColor.value;
+    applyTheme();
+    savePrefs();
+  });
+  ui.labelColor.addEventListener('input', () => {
+    if (hexOk(ui.labelColor.value)) prefs.labelColor = ui.labelColor.value;
+    applyTheme();
+    savePrefs();
+  });
 
   ui.units.addEventListener('change', (e) => {
     const sel = e.target.closest('[data-unit-key]');
@@ -545,6 +806,12 @@ export function mount(el) {
     syncControls();
     syncTimeLabel();
   });
+
+  // Drag the play line on any graph to move the log time.
+  ui.graphs.addEventListener('pointerdown', onGraphDown);
+  ui.graphs.addEventListener('pointermove', onGraphMove);
+  ui.graphs.addEventListener('pointerup', onGraphUp);
+  ui.graphs.addEventListener('pointercancel', onGraphUp);
 
   refreshSources();
   paint({});

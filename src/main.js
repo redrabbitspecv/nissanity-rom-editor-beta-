@@ -4,6 +4,7 @@ import { mount as mountMaps, show as showMaps } from './maps.js';
 import { mount as mountLog, show as showLog } from './datalog.js';
 import { mount as mountGauges, show as showGauges } from './gauges.js';
 import { mount as mountRom, show as showRom } from './romdefs.js';
+import { mount as mountFlash, show as showFlash } from './flashtool.js';
 import { nowTime } from './util.js';
 
 initStore();
@@ -12,6 +13,7 @@ mountMaps(document.querySelector('#view-maps'));
 mountLog(document.querySelector('#view-log'));
 mountGauges(document.querySelector('#view-gauges'));
 mountRom(document.querySelector('#view-rom'));
+mountFlash(document.querySelector('#view-flash'));
 
 const tabs = [...document.querySelectorAll('.tab')];
 
@@ -28,6 +30,7 @@ function activate(name) {
   if (name === 'log') showLog();
   if (name === 'gauges') showGauges();
   if (name === 'rom') showRom();
+  if (name === 'flash') showFlash();
 }
 
 tabs.forEach((t) => t.addEventListener('click', () => activate(t.dataset.tab)));

@@ -3,9 +3,10 @@
 An original blue-themed Nissan tuning and data-logging web app.
 
 - **Map Editor** — view and edit ROM tables from your own XML definitions and ROM file. Edits write to the ROM bytes, with one undo history.
-- **Data Logging** — import CSV or markdown-table logs and keep the history.
-- **Gauges** — gauges, bars and graphs for every column in the selected log, with a unit picker for temperature, speed and pressure channels.
+- **Data Logging** — live log from an ELM327 OBD-II adapter (USB, Bluetooth LE or WiFi), or import CSV or markdown-table logs, and keep the history. See "Live logging" below.
+- **Gauges** — pick which channels show as gauges and which as line graphs, separate or combined graphs, drag the time line on a graph, pick a black, white or silver gauge face and the font colors, with a unit picker for temperature, speed and pressure channels.
 - **ROM & Definitions** — load XML definitions and a ROM, set table shape, type, scale and offset.
+- **Flash & Dump** — read a ROM dump from the ECU over a USB K-line adapter, check which erase blocks differ, and reflash ticked blocks. See "Flash & Dump" below.
 
 The app runs fully in your browser. No data leaves your computer. No ROM files, ROM definitions or third-party tuning software code are included. Use it only with files you have the right to use.
 
@@ -38,6 +39,86 @@ bun run installer
 This makes `release/Nissanity-Setup-<version>.exe`. It installs for the current user only, so it needs no admin rights. It adds Start Menu and Desktop shortcuts and an Uninstall entry. The installer script is `installer/installer.nsi` and uses NSIS. If NSIS is not on your PATH, the build downloads a portable copy to `.cache/nsis`.
 
 The version number comes from `package.json`.
+
+## Gauges
+
+The **Gauges** tab plays a log from Data Logging (live, imported or CSV). Each column becomes a gauge or a graph.
+
+- **Gauge face & layout** panel: pick the face: **Black**, **White** or **Silver**. **Number color** and **Label color** set the font colors on the dials and bars. A new face brings its own default colors; your chosen colors stay until you pick another face. The choices are saved in this browser.
+- **Gauges show**: tick the channels to show as gauges. Preferred channels (RPM, speed, boost, AFR, target AFR) are dial gauges (up to 4, the first is the big dial). Other ticked channels show as bars.
+- **Graphs show**: tick the channels to show as graphs.
+- **Graphs: Separate / Combined**. Separate shows one line graph per ticked channel, each with its own value and scale. Combined shows all ticked channels as lines in one graph; each line uses its own scale and the legend shows the live value of each channel.
+- To move the log time, drag the time line on any graph, drag the slider in the top bar, or press **Play**. Dragging a graph pauses playback and moves all gauges and graphs to that time. The slider in the top bar always follows.
+- **Channel units** picks the unit shown on gauges and graphs for temperature, speed and pressure channels.
+
+## Live logging
+
+The **Data Logging** tab has a **Live logging** panel. It reads standard OBD-II data (Mode 01) from the ECU through an ELM327-compatible adapter, shows the values live and saves each session as a log in the Data logs table. Play the log on the Gauges tab, or press **Save CSV** / **Export CSV** to save it to your computer.
+
+1. Pick the **Connection**:
+   - **USB OBD-II cable (Serial)** — an ELM327 USB cable or USB-to-OBD-II lead. Uses Web Serial, so it needs Chrome or Edge. Pick the port speed (38400 for most cables, 115200 for some).
+   - **ELM327 WiFi** — type the adapter address (usually `192.168.0.10`) and port (`35000`). Connect this computer to the adapter's Wi-Fi first. This works in the Nissanity desktop app (and with `bun run dev`): the local Nissanity server forwards the adapter's TCP socket, because a web page cannot open a network socket by itself. The static GitHub Pages site cannot use WiFi.
+   - **ELM327 Bluetooth (BLE)** — uses Web Bluetooth. The adapter must be a Bluetooth **LE** (BLE) ELM327 adapter (for example Vgate iCar Pro BLE or LELink). Classic Bluetooth ELM327 adapters show up as a COM port; they do not work in a browser.
+   - **Simulated ELM327 (demo)** — no adapter or car needed. It answers like an ELM327 with a running engine at idle.
+2. Press **Connect adapter**. Nissanity resets the adapter (ATZ), turns echo, spaces and line feeds off, and reads which PIDs the ECU supports (0100 / 0120 / 0140).
+3. Tick the channels you want. Only channels the ECU lists are shown. Default: RPM, speed, throttle, boost (from MAP), timing, MAF. Also available: coolant temp, intake air temp, engine load, short and long fuel trim, battery voltage.
+4. Press **Start logging**. Nissanity polls the PIDs one by one over the same serial link. Do not send other commands on that port at the same time.
+5. Press **Stop logging**. The log is saved in Data logs below with a LIVE tag, ready for the Gauges tab. **Save CSV** (or the row's **Export CSV**) saves the file to your computer.
+
+Limits:
+
+- Mode 01 only gives standard OBD-II values. Nissan-only channels (knock, wideband AFR, injector duty, cam timing) are not in Mode 01. For those, use an imported log from another tool.
+- Polling is one PID per request, so the sample rate depends on the adapter and protocol: expect a few samples per second with 6 channels.
+- OBD-II needs the ignition on (engine running for real data). The ECU stops answering when the engine is off on some cars.
+- The boost channel is MAP minus barometric pressure (read from the ECU when it supports PID 33, otherwise 101.3 kPa).
+- No real adapter has been tested with this panel yet. Test with the Simulated ELM327 first.
+
+## Flash & Dump
+
+The **Flash & Dump** tab talks to a Nissan ECU over the OBD-II K-line with ISO 14230 frames, the same protocol family that NisProg uses. It needs Chrome or Edge (Web Serial) and a simple USB-to-K-line adapter (for example a VAG-COM / KKL cable). The app only runs these commands on your computer; no data leaves it.
+
+There are two ECU modes:
+
+- **Stock ECU (normal mode)** — sends the fast wake-up pulse, StartCommunication and ReadECUId, then dumps the ROM with the ECU's fast-read command (SID AC + 21). It only reads. A full dump is slow: about 1-3 hours for 512 KB. Choose the link speed (4800, 10400 or 15625 baud) that your ECU answers on.
+- **Kernel running** — for an ECU that already runs the npkern kernel (started by NisProg, or by the upload button below) at 62500 baud. This mode dumps the ROM fast (about 1-3 minutes for 1 MB), checks blocks against the ECU ROM (SID BE 03, read only) and erases and writes ticked blocks (SID BC).
+
+### Kernel upload (reflash without NisProg)
+
+When you are connected to the stock ECU in normal mode, the **Kernel upload** section sends a kernel file to the ECU RAM, starts it, and switches the link to kernel mode (62500 baud, short headers). After that, dump, check and reflash work in Nissanity alone.
+
+1. Connect to the stock ECU in **Stock ECU (normal mode)** and wait for the ECU ID.
+2. Pick an `npkern.bin` built for your chip (SH7051 / SH7055 / SH7058). The file must be the npkern kernel from the NisProg project or another kernel written for it. Nissanity does not ship a kernel file.
+3. Type the two 32-bit keys for your ECU, as 8 hex digits each:
+   - **SID 27 key** — the security-access key. The ECU sends a random seed; Nissanity sends back a key made from that seed and this key. The ECU opens the download only for the right key.
+   - **SID 36 key** — the key that encrypts the kernel bytes before they go to the ECU.
+4. Press **Upload kernel and run it** and confirm.
+
+What the step does, in order: SID 27 seed and key, SID 34 80 request download, 32-byte kernel blocks (SID 36, each 4-byte word encrypted with the SID 36 key, kernel padded with zeros to a multiple of 32 bytes), SID 37 transfer exit with a 16-bit sum, SID BF 00 / BF 01 RAM jump, then the link changes to 62500 baud and reads the kernel ID (SID 1A). This is the same sequence NisProg's `runkernel` sends.
+
+Keys and limits:
+
+- The keys are tied to the ECU firmware, not to Nissanity. Use the key set that matches your ECU ID from NisProg's known key list (its `setkeys` / `gk` commands show it), or your own keys. Nissanity ships no keys, does not guess them, and keeps typed keys in the tab only (not saved).
+- A wrong SID 27 key gives "invalid key" from the ECU (code 0x35) and nothing is written. A wrong SID 36 key usually shows up as a checksum error at SID 37 (code 0x91) before the jump; the kernel does not start.
+- The ECU may refuse SID 27 with 0x92 (battery voltage low), 0x94 (engine running) or 0x95 (electrical loads active). Turn the engine off, switch off big loads, and keep the battery on a charger.
+- The kernel runs at 62500 baud. Nissanity changes the serial speed for the kernel step itself; if the jump is sent but the kernel does not answer at 62500, the ECU may still be running it: try **Connect** in kernel mode, or cycle the ignition to reset the ECU.
+- The kernel stays in RAM until the ECU is reset (**Stop kernel**) or the ignition is cycled.
+- For the **Simulated ECU**, the keys are `9851EB85` (SID 27) and `B4395810` (SID 36). Any kernel file of the right size works there.
+
+The tab also has a **Simulated ECU** choice. It uses the same frames in memory, so you can try connect, dump, check and reflash without a cable.
+
+Reflashing rules in Nissanity:
+
+- The ROM must be exactly the size of the chip (SH7051 = 256 KB, SH7055 = 512 KB, SH7058 = 1 MB). If it was edited in Nissanity, edited erase blocks are ticked for you.
+- "Check against ECU" is read only. It marks each block as the same as, or different from, the ROM in Nissanity.
+- "Reflash ticked blocks" asks you to confirm, then asks you to type `FLASH`. It shows the block and percent while it works.
+- If a write stops with an error, do not remove power. The kernel usually still runs: retry the block or run "Check against ECU", then use "Stop kernel (ECU reset)" when it is safe.
+
+Limits:
+
+- Nissanity does not ship a kernel file and holds no security keys. You supply both the `npkern.bin` file and the keys for your ECU.
+- The kernel runs at 62500 baud with short headers. Nissanity does not switch the link speed during a session; pick the kernel mode before you connect.
+- A fast wake-up pulse uses the serial port break signal. Some adapters or drivers do not support it.
+- No real ECU has been tested with this tab yet. Test the flow with the Simulated ECU first, and keep a known-good ROM dump of your own ECU.
 
 ## Upload to GitHub
 
@@ -86,10 +167,14 @@ All paths in the app are relative, so it works under the `/<repo>/` path. Browse
 | `src/maps.js` | Map Editor view |
 | `src/romstore.js` | ROM bytes, undo history and edits |
 | `src/romdefs.js` | ROM definitions and XML parsing |
-| `src/datalog.js`, `src/logbook.js` | Log import, list and export |
+| `src/flashtool.js` | Flash & Dump view |
+| `src/ecu.js` | ISO 14230 frames, dump and reflash commands, block tables, simulated ECU |
+| `src/serial.js` | Web Serial transport for a USB K-line adapter |
+| `src/datalog.js`, `src/logbook.js` | Live OBD logging view, log import, list and export |
+| `src/obd.js` | ELM327 commands, Mode 01 PIDs, poll loop, USB / Bluetooth / WiFi / simulated transports |
 | `src/gauges.js`, `src/channels.js`, `src/units.js` | Gauges, bars, graphs and unit picker |
 | `src/util.js`, `src/style.css` | Shared helpers and styles |
-| `server.ts` | Small static server for development |
-| `desktop.ts` | Launcher for the built exe |
+| `server.ts` | Small static server for development, with the ELM327 WiFi bridge |
+| `desktop.ts` | Launcher for the built exe, with the ELM327 WiFi bridge |
 | `scripts/` | Build scripts and the icon drawer |
 | `installer/installer.nsi` | Windows installer script |

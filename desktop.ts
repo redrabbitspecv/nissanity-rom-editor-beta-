@@ -50,13 +50,70 @@ async function assetResponse(path: string): Promise<Response | null> {
   return new Response(body, { headers });
 }
 
+// ELM327 WiFi bridge for live OBD-II logging: /__obd?host=..&port=..
+// A web page cannot open a TCP socket, so this local server forwards the adapter
+// socket over a WebSocket. It only forwards to addresses on your own network.
+function privateHost(host: string): boolean {
+  return (
+    /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|127\.|169\.254\.)/.test(host) ||
+    host === "localhost"
+  );
+}
+
+type Bridge = { host: string; port: number; socket?: any };
+
+const obdBridge = {
+  async open(ws: any) {
+    const d = ws.data as Bridge;
+    try {
+      d.socket = await Bun.connect({
+        hostname: d.host,
+        port: d.port,
+        socket: {
+          data(_s: any, data: Buffer) {
+            try { ws.send(data); } catch { /* closed */ }
+          },
+          close() {
+            try { ws.close(); } catch { /* closed */ }
+          },
+          error() {
+            try { ws.close(); } catch { /* closed */ }
+          },
+        },
+      });
+    } catch {
+      try { ws.close(); } catch { /* closed */ }
+    }
+  },
+  message(ws: any, msg: any) {
+    const d = ws.data as Bridge;
+    try { d.socket?.write(msg); } catch { /* closed */ }
+  },
+  close(ws: any) {
+    const d = ws.data as Bridge;
+    try { d.socket?.end(); } catch { /* closed */ }
+  },
+};
+
 let lastPing = 0;
 
-async function handle(req: Request): Promise<Response> {
+async function handle(req: Request, srv: any): Promise<Response | undefined> {
   const url = new URL(req.url);
   if (url.pathname === "/__ping") {
     lastPing = Date.now();
     return new Response("ok", { headers: { "Cache-Control": "no-store" } });
+  }
+  if (url.pathname === "/__obd") {
+    const host = url.searchParams.get("host") ?? "";
+    const target = Number(url.searchParams.get("port") || 35000);
+    if (!privateHost(host) || !(target > 0 && target < 65536)) {
+      return new Response(
+        "Bad WiFi adapter address. Use the address of your adapter, for example 192.168.0.10.",
+        { status: 400 }
+      );
+    }
+    const ok = srv.upgrade(req, { data: { host, port: target } });
+    return ok ? undefined : new Response("WebSocket upgrade failed", { status: 400 });
   }
   let path = decodeURIComponent(url.pathname);
   if (path === "/") path = "/index.html";
@@ -96,7 +153,7 @@ const wanted = Number(argValue("--port") || process.env.PORT || 4173);
 let server: ReturnType<typeof Bun.serve> | null = null;
 for (let port = wanted; port < wanted + 20; port++) {
   try {
-    server = Bun.serve({ hostname: "127.0.0.1", port, fetch: handle });
+    server = Bun.serve({ hostname: "127.0.0.1", port, websocket: obdBridge, fetch: handle });
     break;
   } catch (err) {
     if (port === wanted && (await isNissanity(wanted))) {
