@@ -13,6 +13,7 @@ const args = [
   "--compile",
   "--asset", join(root, "index.html"),
   "--asset", join(root, "src"),
+  "--asset", join(root, "assets"),
   "--outfile", out,
   "--windows-hide-console",
   "--windows-title", "Nissanity",

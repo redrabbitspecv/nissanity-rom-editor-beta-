@@ -193,5 +193,6 @@ All paths in the app are relative, so it works under the `/<repo>/` path. Browse
 | `src/util.js`, `src/style.css` | Shared helpers and styles |
 | `server.ts` | Small static server for development, with the ELM327 WiFi bridge |
 | `desktop.ts` | Launcher for the built exe, with the ELM327 WiFi bridge |
-| `scripts/` | Build scripts and the icon drawer |
+| `assets/logo.png` | Nissanity wordmark shown in the top bar |
+| `scripts/` | Build scripts and the icon drawer (`scripts/make-icon.py` draws the brush-style N icon) |
 | `installer/installer.nsi` | Windows installer script |
