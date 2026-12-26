@@ -63,7 +63,7 @@ function renderLogs() {
   const logs = getLogs();
   ui.logCount.textContent = logs.length ? `${logs.length} saved` : '';
   if (!logs.length) {
-    ui.logsBody.innerHTML = '<div class="empty">No logs yet. Use <b>Live logging</b> above, or press <b>Import CSV</b> to add a data log. Open it on the Gauges tab.</div>';
+    ui.logsBody.innerHTML = '<div class="empty" data-i18n-html="log.empty">No logs yet. Use <b>Live logging</b> above, or press <b>Import CSV</b> to add a data log. Open it on the Gauges tab.</div>';
     return;
   }
   const rows = logs.map((log) => {
@@ -90,8 +90,8 @@ function renderLogs() {
       <td>${hasBoost ? peakBoost.toFixed(1) : '--'}</td>
       <td>${hasKnock ? peakKnock.toFixed(1) : '--'}</td>
       <td class="row-actions">
-        <button class="btn small" data-log-export="${log.id}" ${s.length ? '' : 'disabled'}>Export CSV</button>
-        <button class="btn small" data-log-delete="${log.id}">Delete</button>
+        <button class="btn small" data-log-export="${log.id}" ${s.length ? '' : 'disabled'} data-i18n="log.exportCsv">Export CSV</button>
+        <button class="btn small" data-log-delete="${log.id}" data-i18n="log.delete">Delete</button>
       </td>
     </tr>`;
   }).join('');
@@ -380,17 +380,17 @@ export function mount(el) {
   el.innerHTML = `
     <div class="panel obd-panel" id="obd-panel">
       <div class="panel-head">
-        <h3>Live logging</h3>
+        <h3 data-i18n="log.liveLogging">Live logging</h3>
         <span class="hint" id="live-state">not connected</span>
       </div>
       <div id="live-root">
         <div class="obd-conn">
           <label>Connection
             <select class="value-input" id="live-conn">
-              <option value="usb">USB OBD-II cable (Serial)</option>
-              <option value="wifi">ELM327 WiFi</option>
-              <option value="ble">ELM327 Bluetooth (BLE)</option>
-              <option value="sim">Simulated ELM327 (demo)</option>
+              <option value="usb" data-i18n="log.connUsb">USB OBD-II cable (Serial)</option>
+              <option value="wifi" data-i18n="log.connWifi">ELM327 WiFi</option>
+              <option value="ble" data-i18n="log.connBle">ELM327 Bluetooth (BLE)</option>
+              <option value="sim" data-i18n="log.connSim">Simulated ELM327 (demo)</option>
             </select>
           </label>
           <label data-live-conn="usb">Port speed
@@ -405,34 +405,34 @@ export function mount(el) {
           <label data-live-conn="wifi" hidden>Port
             <input class="value-input" id="live-port" value="35000" spellcheck="false" inputmode="numeric" autocomplete="off">
           </label>
-          <button class="btn primary" id="live-connect">Connect adapter</button>
-          <button class="btn" id="live-disconnect" disabled>Disconnect</button>
+          <button class="btn primary" id="live-connect" data-i18n="log.connect">Connect adapter</button>
+          <button class="btn" id="live-disconnect" disabled data-i18n="log.disconnect">Disconnect</button>
         </div>
         <div class="log-msg" id="live-msg" role="status"></div>
         <div id="live-channels"></div>
         <div class="obd-controls">
-          <button class="btn primary" id="live-start" disabled>Start logging</button>
-          <button class="btn recording" id="live-stop" disabled>Stop logging</button>
-          <button class="btn" id="live-save" disabled>Save CSV</button>
+          <button class="btn primary" id="live-start" disabled data-i18n="log.start">Start logging</button>
+          <button class="btn recording" id="live-stop" disabled data-i18n="log.stop">Stop logging</button>
+          <button class="btn" id="live-save" disabled data-i18n="log.saveCsv">Save CSV</button>
           <span class="hint" id="live-stats"></span>
         </div>
         <div id="live-values"></div>
-        <div class="side-note">Live logging reads standard OBD-II data (Mode 01) through an ELM327-compatible adapter. USB OBD-II cables use the serial port (Chrome or Edge). ELM327 Bluetooth <b>LE</b> adapters use Web Bluetooth. ELM327 WiFi needs the Nissanity desktop app, because a web page cannot open a network socket by itself. Pick <b>Simulated ELM327 (demo)</b> to try it without a car.</div>
+        <div class="side-note" data-i18n-html="log.liveNote">Live logging reads standard OBD-II data (Mode 01) through an ELM327-compatible adapter. USB OBD-II cables use the serial port (Chrome or Edge). ELM327 Bluetooth <b>LE</b> adapters use Web Bluetooth. ELM327 WiFi needs the Nissanity desktop app, because a web page cannot open a network socket by itself. Pick <b>Simulated ELM327 (demo)</b> to try it without a car.</div>
       </div>
     </div>
 
     <div class="panel logs-panel">
       <div class="panel-head">
-        <h3>Data logs</h3>
+        <h3 data-i18n="log.dataLogs">Data logs</h3>
         <div class="head-actions">
           <span class="hint" id="log-count"></span>
           <input type="file" id="log-import" accept=".csv,text/csv" hidden>
-          <button class="btn primary" id="log-import-btn">Import CSV</button>
+          <button class="btn primary" id="log-import-btn" data-i18n="log.importCsv">Import CSV</button>
         </div>
       </div>
       <div class="log-msg" id="log-msg" role="status"></div>
       <div id="logs-body"></div>
-      <div class="side-note">Every log (live or imported) stays in this tab. Export CSV saves it to your computer. Play any log on the Gauges tab.</div>
+      <div class="side-note" data-i18n="log.logsNote">Every log (live or imported) stays in this tab. Export CSV saves it to your computer. Play any log on the Gauges tab.</div>
     </div>
   `;
 

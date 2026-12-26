@@ -197,8 +197,8 @@ function renderInfo() {
   const view = currentView();
   if (!view) {
     els.info.innerHTML = `
-      <div class="panel-head"><h3>Cell inspector</h3></div>
-      <div class="side-note">Load a ROM file and select a table to see the cell values and their addresses.</div>`;
+      <div class="panel-head"><h3 data-i18n="maps.cellInspector">Cell inspector</h3></div>
+      <div class="side-note" data-i18n="maps.inspectorEmpty">Load a ROM file and select a table to see the cell values and their addresses.</div>`;
     return;
   }
 
@@ -224,7 +224,7 @@ function renderInfo() {
   const step = decimals ? (Math.abs(layout.scale) || 0.1) : 1;
 
   els.info.innerHTML = `
-    <div class="panel-head"><h3>Cell inspector</h3></div>
+    <div class="panel-head"><h3 data-i18n="maps.cellInspector">Cell inspector</h3></div>
     <div class="inspector-grid">
       <div class="stat"><span class="k">Row</span><b>${r + 1} / ${rows}</b></div>
       <div class="stat"><span class="k">Column</span><b>${c + 1} / ${cols}</b></div>
@@ -246,7 +246,7 @@ function renderInfo() {
       <div class="legend-labels"><span>${fmt(minVal, decimals)}</span><span>${fmt(maxVal, decimals)}</span></div>
       <div class="legend-bar"></div>
     </div>
-    <div class="side-note">Type a new value and press Enter. The ROM bytes change at this cell. Use the ROM tab to change the table shape, value type, scale or offset.</div>
+    <div class="side-note" data-i18n="maps.inspectorNote">Type a new value and press Enter. The ROM bytes change at this cell. Use the ROM tab to change the table shape, value type, scale or offset.</div>
   `;
 
   const inp = els.info.querySelector('#cell-value-input');
@@ -467,9 +467,9 @@ export function mount(el) {
   root.innerHTML = `
     <div class="map-layout">
       <aside class="panel map-side">
-        <div class="panel-head"><h3>ROM tables</h3><span class="hint" id="map-def-name"></span></div>
+        <div class="panel-head"><h3 data-i18n="maps.romTables">ROM tables</h3><span class="hint" id="map-def-name"></span></div>
         <div class="map-list" id="map-list"></div>
-        <div class="side-note">Values come from the loaded ROM file. Edits change the ROM bytes and also show on the ROM &amp; Definitions tab.</div>
+        <div class="side-note" data-i18n="maps.sideNote">Values come from the loaded ROM file. Edits change the ROM bytes and also show on the ROM &amp; Definitions tab.</div>
       </aside>
       <section class="panel map-center">
         <div class="map-head">

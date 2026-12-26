@@ -677,37 +677,37 @@ export function mount(el) {
   el.innerHTML = `
     <div class="panel cmp-logs-panel">
       <div class="panel-head">
-        <h3>Data logs</h3>
-        <span class="hint">Upload up to 3 CSV logs. Pick a color for each log to tell them apart.</span>
-        <button class="btn small" id="cmp-upload">Upload CSV logs</button>
+        <h3 data-i18n="compare.dataLogs">Data logs</h3>
+        <span class="hint" data-i18n="compare.logsHint">Upload up to 3 CSV logs. Pick a color for each log to tell them apart.</span>
+        <button class="btn small" id="cmp-upload" data-i18n="compare.uploadCsv">Upload CSV logs</button>
         <input type="file" id="cmp-file" accept=".csv,text/csv" multiple hidden>
       </div>
       <div class="cmp-log-list" id="cmp-logs"></div>
       <div class="hint cmp-msg" id="cmp-msg" role="status"></div>
     </div>
     <div class="drive-bar source-bar">
-      <span class="drive-label">Global time</span>
+      <span class="drive-label" data-i18n="compare.globalTime">Global time</span>
       <button class="btn small" id="cmp-play" disabled>▶ Play</button>
       <input type="range" id="cmp-scrub" class="throttle-slider scrub" min="0" max="1" step="0.01" value="0" disabled aria-label="Global time for all graphs">
       <span class="drive-val" id="cmp-time">no logs</span>
     </div>
     <div class="panel gauge-setup" id="cmp-setup">
-      <div class="panel-head"><h3>Compare setup</h3><span class="hint">8 graphs, up to 3 channels each. Each log has its own color, shift and cursor.</span></div>
+      <div class="panel-head"><h3 data-i18n="compare.setup">Compare setup</h3><span class="hint" data-i18n="compare.setupHint">8 graphs, up to 3 channels each. Each log has its own color, shift and cursor.</span></div>
       <div class="setup-row">
-        <span class="setup-label">Presets</span>
+        <span class="setup-label" data-i18n="gauges.presets">Presets</span>
         <select class="value-input gauge-select" id="cmp-preset-select" aria-label="Compare preset"></select>
-        <input class="value-input preset-name" id="cmp-preset-name" placeholder="Preset name" maxlength="40" spellcheck="false" autocomplete="off" aria-label="Preset name">
-        <button class="btn small" id="cmp-preset-save">Save preset</button>
-        <button class="btn small" id="cmp-preset-delete" disabled>Delete</button>
-        <button class="btn small" id="cmp-preset-export" title="Save all presets to a JSON file">Export all</button>
-        <button class="btn small" id="cmp-preset-import" title="Load presets from a JSON file">Import</button>
+        <input class="value-input preset-name" id="cmp-preset-name" placeholder="Preset name" data-i18n-placeholder="gauges.presetName" maxlength="40" spellcheck="false" autocomplete="off" aria-label="Preset name">
+        <button class="btn small" id="cmp-preset-save" data-i18n="gauges.savePreset">Save preset</button>
+        <button class="btn small" id="cmp-preset-delete" disabled data-i18n="gauges.delete">Delete</button>
+        <button class="btn small" id="cmp-preset-export" title="Save all presets to a JSON file" data-i18n="gauges.exportAll">Export all</button>
+        <button class="btn small" id="cmp-preset-import" title="Load presets from a JSON file" data-i18n="gauges.import">Import</button>
         <input type="file" id="cmp-preset-file" accept=".json,application/json" hidden>
         <span class="hint" id="cmp-preset-msg" role="status"></span>
       </div>
     </div>
     <div class="gauge-tables cmp-tables" id="cmp-tables"></div>
     <div class="panel units-panel" id="cmp-units-panel" hidden>
-      <div class="panel-head"><h3>Channel units</h3><span class="hint">pick the unit shown in the graphs</span></div>
+      <div class="panel-head"><h3 data-i18n="compare.channelUnits">Channel units</h3><span class="hint" data-i18n="compare.unitsHint">pick the unit shown in the graphs</span></div>
       <div class="units-grid" id="cmp-units"></div>
     </div>
   `;

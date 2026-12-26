@@ -504,7 +504,7 @@ function renderLink() {
   const speeds = [4800, 10400, 15625];
   els.link.innerHTML = `
     <div class="panel-head">
-      <h3>ECU link</h3>
+      <h3 data-i18n="flash.ecuLink">ECU link</h3>
       <span class="hint">${state.status === 'connected' ? 'connected' : busy ? 'working' : 'not connected'}</span>
     </div>
     <div class="flash-form">
@@ -534,8 +534,8 @@ function renderLink() {
     </div>
     <div class="flash-actions">
       ${connected
-    ? `<button class="btn" data-flash-action="disconnect" ${busy ? 'disabled' : ''}>Disconnect</button>`
-    : `<button class="btn primary" data-flash-action="connect" ${busy ? 'disabled' : ''}>Connect</button>`}
+    ? `<button class="btn" data-flash-action="disconnect" ${busy ? 'disabled' : ''} data-i18n="flash.disconnect">Disconnect</button>`
+    : `<button class="btn primary" data-flash-action="connect" ${busy ? 'disabled' : ''} data-i18n="flash.connect">Connect</button>`}
     </div>
     <div class="inspector-grid">
       <div class="stat"><span class="k">ECU ID</span><b>${escapeHtml(state.ecuId || '--')}</b></div>
@@ -557,12 +557,12 @@ function renderUpload() {
   const sim = state.source === 'sim';
   if (kernel) {
     els.upload.innerHTML = `
-      <h3>Kernel upload</h3>
+      <h3 data-i18n="flash.kernelUpload">Kernel upload</h3>
       <p class="flash-ok">Kernel mode is active${state.kernelId ? ' (' + escapeHtml(state.kernelId) + ')' : ''}. No upload is needed now.</p>`;
     return;
   }
   els.upload.innerHTML = `
-    <h3>Kernel upload</h3>
+    <h3 data-i18n="flash.kernelUpload">Kernel upload</h3>
     <p>Send an npkern kernel file to the stock ECU over the normal-mode link. The ECU stores it in RAM and starts it. Nissanity then switches the link to kernel mode at 62500 baud. After this, reflash works without NisProg.</p>
     <div class="flash-upload-grid">
       <div class="flash-file-row">
@@ -590,14 +590,14 @@ function renderDump() {
   const busy = state.status === 'busy';
   const dump = state.dumpBytes;
   els.dump.innerHTML = `
-    <h3>ROM dump</h3>
+    <h3 data-i18n="flash.romDump">ROM dump</h3>
     <p>Read the full ROM from the ECU into a <b>.bin</b> file. ${kernel
     ? 'Kernel mode is fast: about 1-3 minutes for 1 MB.'
     : 'Normal mode is slow: about 1-3 hours for 512 KB. Keep the laptop on power and the cable connected. Do not drive the car during a dump.'}</p>
     <div class="flash-row">
-      <button class="btn primary" data-flash-action="dump" ${canOp ? '' : 'disabled'}>Read ROM from ECU</button>
-      ${busy ? '<button class="btn recording" data-flash-action="stop">Stop</button>' : ''}
-      ${dump ? '<button class="btn" data-flash-action="save-dump">Save dump (.bin)</button><button class="btn" data-flash-action="load-dump">Load into Map Editor</button>' : ''}
+      <button class="btn primary" data-flash-action="dump" ${canOp ? '' : 'disabled'} data-i18n="flash.readRom">Read ROM from ECU</button>
+      ${busy ? '<button class="btn recording" data-flash-action="stop" data-i18n="flash.stop">Stop</button>' : ''}
+      ${dump ? '<button class="btn" data-flash-action="save-dump" data-i18n="flash.saveDump">Save dump (.bin)</button><button class="btn" data-flash-action="load-dump" data-i18n="flash.loadIntoEditor">Load into Map Editor</button>' : ''}
     </div>
     ${dump ? `<p class="flash-ok">Dump ready: <b>${escapeHtml(state.dumpName)}</b> · ${formatBytes(dump.length)}</p>` : ''}
   `;
@@ -643,19 +643,19 @@ function renderFlash() {
         </table>
       </div>
       <div class="flash-row" style="margin-top:10px">
-        <button class="btn small" data-flash-action="select-changed" ${busy ? 'disabled' : ''}>Ticked = edited</button>
-        <button class="btn small" data-flash-action="select-all" ${busy ? 'disabled' : ''}>All</button>
-        <button class="btn small" data-flash-action="select-none" ${busy ? 'disabled' : ''}>None</button>
+        <button class="btn small" data-flash-action="select-changed" ${busy ? 'disabled' : ''} data-i18n="flash.selectEdited">Ticked = edited</button>
+        <button class="btn small" data-flash-action="select-all" ${busy ? 'disabled' : ''} data-i18n="flash.all">All</button>
+        <button class="btn small" data-flash-action="select-none" ${busy ? 'disabled' : ''} data-i18n="flash.none">None</button>
         <span class="tool-sep"></span>
-        <button class="btn" data-flash-action="verify" ${canKernel ? '' : 'disabled'} title="Compare the ROM in Nissanity with the ECU ROM (read only)">Check against ECU</button>
+        <button class="btn" data-flash-action="verify" ${canKernel ? '' : 'disabled'} title="Compare the ROM in Nissanity with the ECU ROM (read only)" data-i18n="flash.checkEcu">Check against ECU</button>
         <button class="btn primary" data-flash-action="flash" ${canKernel && selectedCount && !busy ? '' : 'disabled'}>Reflash ticked blocks (${selectedCount})</button>
       </div>`;
   }
   if (kernel && state.status !== 'idle') {
-    body += `<div class="flash-row" style="margin-top:10px"><button class="btn" data-flash-action="stop-kernel" ${busy ? 'disabled' : ''}>Stop kernel (ECU reset)</button></div>`;
+    body += `<div class="flash-row" style="margin-top:10px"><button class="btn" data-flash-action="stop-kernel" ${busy ? 'disabled' : ''} data-i18n="flash.stopKernel">Stop kernel (ECU reset)</button></div>`;
   }
 
-  els.flash.innerHTML = `<h3>Reflash</h3>${body}`;
+  els.flash.innerHTML = `<h3 data-i18n="flash.reflash">Reflash</h3>${body}`;
 }
 
 function renderProgress() {
@@ -798,7 +798,7 @@ export function mount(el) {
         <div class="flash-section" id="flash-reflash"></div>
       </section>
       <aside class="panel flash-log">
-        <div class="panel-head"><h3>Link log</h3><span class="hint">newest at the end</span></div>
+        <div class="panel-head"><h3 data-i18n="flash.linkLog">Link log</h3><span class="hint" data-i18n="flash.newestLast">newest at the end</span></div>
         <ul class="flash-log-list" id="flash-log-list" aria-live="polite"></ul>
       </aside>
     </div>

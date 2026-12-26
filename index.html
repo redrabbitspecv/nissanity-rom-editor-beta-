@@ -13,15 +13,16 @@
     <header class="topbar">
       <div class="brand">
         <img class="brand-logo" src="./assets/logo.png" alt="Nissanity" width="780" height="220">
-        <p>Nissan tuning &amp; data logging</p>
+        <p data-i18n="shell.tagline">Nissan tuning &amp; data logging</p>
       </div>
-      <nav class="tabs" role="tablist" aria-label="Sections">
-        <button class="tab active" data-tab="maps" role="tab">Map Editor</button>
-        <button class="tab" data-tab="log" role="tab">Data Logging</button>
-        <button class="tab" data-tab="gauges" role="tab">Gauges</button>
-        <button class="tab" data-tab="compare" role="tab">Compare</button>
-        <button class="tab" data-tab="rom" role="tab">ROM &amp; Definitions</button>
-        <button class="tab" data-tab="flash" role="tab">Flash &amp; Dump</button>
+      <nav class="tabs" role="tablist" aria-label="Sections" data-i18n-aria="shell.sections">
+        <button class="tab active" data-tab="maps" role="tab" data-i18n="tab.maps">Map Editor</button>
+        <button class="tab" data-tab="log" role="tab" data-i18n="tab.log">Data Logging</button>
+        <button class="tab" data-tab="gauges" role="tab" data-i18n="tab.gauges">Gauges</button>
+        <button class="tab" data-tab="compare" role="tab" data-i18n="tab.compare">Compare</button>
+        <button class="tab" data-tab="rom" role="tab" data-i18n="tab.rom">ROM &amp; Definitions</button>
+        <button class="tab" data-tab="flash" role="tab" data-i18n="tab.flash">Flash &amp; Dump</button>
+        <button class="tab" data-tab="settings" role="tab" data-i18n="tab.settings">Settings</button>
       </nav>
       <div class="status"><span class="dot"></span><span id="clock">--:--:--</span></div>
     </header>
@@ -32,6 +33,7 @@
       <section id="view-compare" class="view" aria-label="Compare"></section>
       <section id="view-rom" class="view" aria-label="ROM &amp; Definitions"></section>
       <section id="view-flash" class="view" aria-label="Flash &amp; Dump"></section>
+      <section id="view-settings" class="view" aria-label="Settings" data-i18n-aria="tab.settings"></section>
     </main>
   </div>
   <script type="module" src="./src/main.js"></script>

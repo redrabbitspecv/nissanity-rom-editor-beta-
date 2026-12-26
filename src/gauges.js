@@ -1023,39 +1023,39 @@ export function mount(el) {
 
   el.innerHTML = `
     <div class="drive-bar source-bar">
-      <span class="drive-label">Gauge source</span>
+      <span class="drive-label" data-i18n="gauges.source">Gauge source</span>
       <select id="gauge-source" class="value-input gauge-select" aria-label="Gauge source"></select>
       <button class="btn small" id="gauge-play" disabled>▶ Play</button>
       <input type="range" id="gauge-scrub" class="throttle-slider scrub" min="0" max="1" step="0.1" value="0" disabled aria-label="Log position for all views">
       <span class="drive-val" id="gauge-time">no log</span>
     </div>
     <div class="panel gauge-setup" id="gauge-setup">
-      <div class="panel-head"><h3>Gauge face &amp; presets</h3><span class="hint">pick the face and colors. Each table picks its own channels and view.</span></div>
+      <div class="panel-head"><h3 data-i18n="gauges.facePresets">Gauge face &amp; presets</h3><span class="hint" data-i18n="gauges.faceHint">pick the face and colors. Each table picks its own channels and view.</span></div>
       <div class="setup-row">
-        <span class="setup-label">Face</span>
+        <span class="setup-label" data-i18n="gauges.face">Face</span>
         <div class="chip-group" role="group" aria-label="Gauge face">
-          <button class="chip" data-theme="black">Black</button>
-          <button class="chip" data-theme="white">White</button>
-          <button class="chip" data-theme="silver">Silver</button>
+          <button class="chip" data-theme="black" data-i18n="gauges.black">Black</button>
+          <button class="chip" data-theme="white" data-i18n="gauges.white">White</button>
+          <button class="chip" data-theme="silver" data-i18n="gauges.silver">Silver</button>
         </div>
-        <label class="color-pick">Number color <input type="color" id="gauge-num-color" aria-label="Number color"></label>
-        <label class="color-pick">Label color <input type="color" id="gauge-label-color" aria-label="Label color"></label>
+        <label class="color-pick"><span data-i18n="gauges.numColor">Number color</span> <input type="color" id="gauge-num-color" aria-label="Number color"></label>
+        <label class="color-pick"><span data-i18n="gauges.labelColor">Label color</span> <input type="color" id="gauge-label-color" aria-label="Label color"></label>
       </div>
       <div class="setup-row">
-        <span class="setup-label">Presets</span>
+        <span class="setup-label" data-i18n="gauges.presets">Presets</span>
         <select class="value-input gauge-select" id="gauge-preset-select" aria-label="Gauge preset"></select>
-        <input class="value-input preset-name" id="gauge-preset-name" placeholder="Preset name" maxlength="40" spellcheck="false" autocomplete="off" aria-label="Preset name">
-        <button class="btn small" id="gauge-preset-save">Save preset</button>
-        <button class="btn small" id="gauge-preset-delete" disabled>Delete</button>
-        <button class="btn small" id="gauge-preset-export" title="Save all presets to a JSON file">Export all</button>
-        <button class="btn small" id="gauge-preset-import" title="Load presets from a JSON file">Import</button>
+        <input class="value-input preset-name" id="gauge-preset-name" placeholder="Preset name" data-i18n-placeholder="gauges.presetName" maxlength="40" spellcheck="false" autocomplete="off" aria-label="Preset name">
+        <button class="btn small" id="gauge-preset-save" data-i18n="gauges.savePreset">Save preset</button>
+        <button class="btn small" id="gauge-preset-delete" disabled data-i18n="gauges.delete">Delete</button>
+        <button class="btn small" id="gauge-preset-export" title="Save all presets to a JSON file" data-i18n="gauges.exportAll">Export all</button>
+        <button class="btn small" id="gauge-preset-import" title="Load presets from a JSON file" data-i18n="gauges.import">Import</button>
         <input type="file" id="gauge-preset-file" accept=".json,application/json" hidden>
         <span class="hint" id="gauge-preset-msg" role="status"></span>
       </div>
     </div>
     <div class="gauge-tables" id="gauge-tables"></div>
     <div class="panel raw-panel" id="gauge-raw-panel">
-      <div class="panel-head"><h3>Raw data</h3><span class="hint">channels not shown in any table · numbers at the raw time</span></div>
+      <div class="panel-head"><h3 data-i18n="gauges.rawData">Raw data</h3><span class="hint" data-i18n="gauges.rawHint">channels not shown in any table · numbers at the raw time</span></div>
       <div class="raw-grid" id="gauge-raw"></div>
       <div class="table-slider-row raw-slider-row">
         <input type="range" id="gauge-raw-scrub" class="throttle-slider scrub" min="0" max="1" step="0.1" value="0" disabled aria-label="Raw data log position">
@@ -1063,7 +1063,7 @@ export function mount(el) {
       </div>
     </div>
     <div class="panel units-panel" id="gauge-units-panel" hidden>
-      <div class="panel-head"><h3>Channel units</h3><span class="hint">pick the unit shown in tables and raw data</span></div>
+      <div class="panel-head"><h3 data-i18n="gauges.channelUnits">Channel units</h3><span class="hint" data-i18n="gauges.unitsHint">pick the unit shown in tables and raw data</span></div>
       <div class="units-grid" id="gauge-units"></div>
     </div>
   `;

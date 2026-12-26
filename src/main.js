@@ -6,8 +6,11 @@ import { mount as mountGauges, show as showGauges } from './gauges.js';
 import { mount as mountCompare, show as showCompare } from './compare.js';
 import { mount as mountRom, show as showRom } from './romdefs.js';
 import { mount as mountFlash, show as showFlash } from './flashtool.js';
+import { initSettings, mount as mountSettings, show as showSettings } from './settings.js';
+import { translateDom } from './i18n.js';
 import { nowTime } from './util.js';
 
+initSettings();
 initStore();
 
 mountMaps(document.querySelector('#view-maps'));
@@ -16,6 +19,8 @@ mountGauges(document.querySelector('#view-gauges'));
 mountCompare(document.querySelector('#view-compare'));
 mountRom(document.querySelector('#view-rom'));
 mountFlash(document.querySelector('#view-flash'));
+mountSettings(document.querySelector('#view-settings'));
+translateDom(document);
 
 const tabs = [...document.querySelectorAll('.tab')];
 
@@ -34,6 +39,7 @@ function activate(name) {
   if (name === 'compare') showCompare();
   if (name === 'rom') showRom();
   if (name === 'flash') showFlash();
+  if (name === 'settings') showSettings();
 }
 
 tabs.forEach((t) => t.addEventListener('click', () => activate(t.dataset.tab)));

@@ -226,8 +226,8 @@ function renderInfo() {
   const view = state.view;
   if (!view) {
     els.info.innerHTML = `
-      <div class="panel-head"><h3>Table settings</h3></div>
-      <div class="side-note">Select a table to see its shape settings and the selected cell.</div>`;
+      <div class="panel-head"><h3 data-i18n="rom.tableSettings">Table settings</h3></div>
+      <div class="side-note" data-i18n="rom.tableEmpty">Select a table to see its shape settings and the selected cell.</div>`;
     return;
   }
 
@@ -251,7 +251,7 @@ function renderInfo() {
     : 'flex:1;background:rgba(10,26,52,0.7);color:#5c7fae';
 
   els.info.innerHTML = `
-    <div class="panel-head"><h3>Table settings</h3></div>
+    <div class="panel-head"><h3 data-i18n="rom.tableSettings">Table settings</h3></div>
     <div class="inspector-grid">
       <div class="stat"><span class="k">Table address</span><b>${table.address != null ? hex(table.address) : '<i>none</i>'}</b></div>
       <div class="stat"><span class="k">Bytes used</span><b>${data.usedBytes}${space != null ? ` <i>/ ${space}</i>` : ''}</b></div>
@@ -269,7 +269,7 @@ function renderInfo() {
     <div class="layout-actions">
       <button class="btn small" data-rom-action="reset-layout" ${hasOverride ? '' : 'disabled'} title="Restore the guessed shape for this table">Reset layout</button>
     </div>
-    <div class="panel-head"><h3>Cell inspector</h3></div>
+    <div class="panel-head"><h3 data-i18n="rom.cellInspector">Cell inspector</h3></div>
     <div class="inspector-grid">
       <div class="stat"><span class="k">Row</span><b>${r + 1} / ${rows}</b></div>
       <div class="stat"><span class="k">Column</span><b>${c + 1} / ${cols}</b></div>
@@ -281,7 +281,7 @@ function renderInfo() {
       <input id="rom-value-input" class="value-input" type="number" step="any" value="${Number.isFinite(value) ? Number(value.toFixed(decimals)) : ''}"${addrOk ? '' : ' disabled'} aria-label="Cell value">
       <span class="value-swatch" style="${swatchStyle}">${fmtValue(value, decimals)}</span>
     </div>
-    <div class="side-note">Type a new value and press Enter. The ROM bytes change at this cell. Use Save ROM to keep a copy.</div>
+    <div class="side-note" data-i18n="rom.inspectorNote">Type a new value and press Enter. The ROM bytes change at this cell. Use Save ROM to keep a copy.</div>
   `;
 
   const vin = els.info.querySelector('#rom-value-input');
@@ -485,24 +485,24 @@ export function mount(el) {
   root.innerHTML = `
     <div class="map-layout">
       <aside class="panel map-side">
-        <div class="panel-head"><h3>Definitions</h3><span class="hint" id="def-count"></span></div>
+        <div class="panel-head"><h3 data-i18n="rom.definitions">Definitions</h3><span class="hint" id="def-count"></span></div>
         <div class="def-actions">
-          <button class="btn primary" data-rom-action="add-def" title="Add a ROM definition file (.xml)">＋ Add definition</button>
+          <button class="btn primary" data-rom-action="add-def" title="Add a ROM definition file (.xml)" data-i18n="rom.addDefinition">＋ Add definition</button>
         </div>
         <div class="rom-msg" id="rom-msg" role="status"></div>
         <div class="map-list def-list" id="def-list"></div>
-        <div class="side-note">Definition files are XML. Added files stay in this browser. Select a file to use it.</div>
+        <div class="side-note" data-i18n="rom.defNote">Definition files are XML. Added files stay in this browser. Select a file to use it.</div>
       </aside>
       <section class="panel map-center">
         <div class="map-head">
           <div><h2 id="rom-title"></h2><p id="rom-sub" class="hint"></p></div>
           <div class="toolbar">
-            <button class="btn" data-rom-action="undo-edit" disabled title="Undo the last ROM edit">↶ Undo</button>
-            <button class="btn" data-rom-action="redo-edit" disabled title="Redo the last undone edit">↷ Redo</button>
-            <button class="btn" data-rom-action="revert-rom" disabled title="Drop all edits and restore the loaded file">Revert all</button>
+            <button class="btn" data-rom-action="undo-edit" disabled title="Undo the last ROM edit" data-i18n="rom.undo">↶ Undo</button>
+            <button class="btn" data-rom-action="redo-edit" disabled title="Redo the last undone edit" data-i18n="rom.redo">↷ Redo</button>
+            <button class="btn" data-rom-action="revert-rom" disabled title="Drop all edits and restore the loaded file" data-i18n="rom.revert">Revert all</button>
             <span class="tool-sep"></span>
-            <button class="btn primary" data-rom-action="load-rom" title="Load a ROM tune file (.bin)">Load ROM file</button>
-            <button class="btn primary" data-rom-action="save-rom" disabled title="Download the edited ROM file (.bin)">Save ROM</button>
+            <button class="btn primary" data-rom-action="load-rom" title="Load a ROM tune file (.bin)" data-i18n="rom.loadRom">Load ROM file</button>
+            <button class="btn primary" data-rom-action="save-rom" disabled title="Download the edited ROM file (.bin)" data-i18n="rom.saveRom">Save ROM</button>
           </div>
         </div>
         <div class="rom-chips" id="rom-detail"></div>

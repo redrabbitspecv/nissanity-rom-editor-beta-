@@ -8,6 +8,7 @@ An original blue-themed Nissan tuning and data-logging web app.
 - **Compare** — upload up to 3 CSV data logs and put them on the same graphs in 8 tables. Each graph picks up to 3 channels. Give each log its own color, shift and time cursor, and use the global slider to line the logs up. See "Compare" below.
 - **ROM & Definitions** — load XML definitions and a ROM, set table shape, type, scale and offset.
 - **Flash & Dump** — read a ROM dump from the ECU over a USB K-line adapter, check which erase blocks differ, and reflash ticked blocks. See "Flash & Dump" below.
+- **Settings** — pick the language (English, French or Spanish; English is the default) and the color theme (12 themes; the blue theme is the default). Both choices are saved in this browser.
 
 The app runs fully in your browser. No data leaves your computer. No ROM files, ROM definitions or third-party tuning software code are included. Use it only with files you have the right to use.
 
