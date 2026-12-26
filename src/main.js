@@ -3,6 +3,7 @@ import { initStore } from './romstore.js';
 import { mount as mountMaps, show as showMaps } from './maps.js';
 import { mount as mountLog, show as showLog } from './datalog.js';
 import { mount as mountGauges, show as showGauges } from './gauges.js';
+import { mount as mountCompare, show as showCompare } from './compare.js';
 import { mount as mountRom, show as showRom } from './romdefs.js';
 import { mount as mountFlash, show as showFlash } from './flashtool.js';
 import { nowTime } from './util.js';
@@ -12,6 +13,7 @@ initStore();
 mountMaps(document.querySelector('#view-maps'));
 mountLog(document.querySelector('#view-log'));
 mountGauges(document.querySelector('#view-gauges'));
+mountCompare(document.querySelector('#view-compare'));
 mountRom(document.querySelector('#view-rom'));
 mountFlash(document.querySelector('#view-flash'));
 
@@ -29,6 +31,7 @@ function activate(name) {
   if (name === 'maps') showMaps();
   if (name === 'log') showLog();
   if (name === 'gauges') showGauges();
+  if (name === 'compare') showCompare();
   if (name === 'rom') showRom();
   if (name === 'flash') showFlash();
 }

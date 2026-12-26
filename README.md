@@ -5,6 +5,7 @@ An original blue-themed Nissan tuning and data-logging web app.
 - **Map Editor** — view and edit ROM tables from your own XML definitions and ROM file. Edits write to the ROM bytes, with one undo history.
 - **Data Logging** — live log from an ELM327 OBD-II adapter (USB, Bluetooth LE or WiFi), or import CSV or markdown-table logs, and keep the history. See "Live logging" below.
 - **Gauges** — six tables. Each table picks up to 4 channels and shows them as dial gauges, channel bars or line graphs (separate or combined), with its own time slider. Channels not used in any table show as raw numbers at the bottom. Pick a black, white or silver gauge face and the font colors, with a unit picker for temperature, speed and pressure channels.
+- **Compare** — upload up to 3 CSV data logs and put them on the same graphs in 8 tables. Each graph picks up to 3 channels. Give each log its own color, shift and time cursor, and use the global slider to line the logs up. See "Compare" below.
 - **ROM & Definitions** — load XML definitions and a ROM, set table shape, type, scale and offset.
 - **Flash & Dump** — read a ROM dump from the ECU over a USB K-line adapter, check which erase blocks differ, and reflash ticked blocks. See "Flash & Dump" below.
 
@@ -45,7 +46,7 @@ The version number comes from `package.json`.
 The **Gauges** tab plays a log from Data Logging (live, imported or CSV) in six tables.
 
 - **Gauge face & presets** panel: pick the face: **Black**, **White** or **Silver**. **Number color** and **Label color** set the font colors on the dials and bars. A new face brings its own default colors; your chosen colors stay until you pick another face. The choices are saved in this browser.
-- **Six tables**: each table (box) shows up to 4 values. Pick any channels in the log with the channel buttons at the top of the table. A table holds 4 values at most; remove one before you add another.
+- **Six tables**: each table (box) shows up to 4 values. Pick channels with the **+ Add channel** list at the top of the table. The picked channels show as small chips; press **×** on a chip to remove it. A table holds 4 values at most, and the list changes to "Table full (4/4)" until you remove one. All 6 tables work the same way. Without a log, the list shows the known channels so you can set up the tables first; the values show `--` until you load a log. If a loaded log does not have a picked channel, the chip says "not in this log".
 - **View per table**: each table has its own view buttons: **Gauges** (dial gauges), **Channel bars** (bar gauges) or **Graph** (line graphs). The choice is independent for each table.
 - **Combined graphs**: a table in **Graph** view shows **Separate** / **Combined**. Separate shows one line graph per value, each with its own value and scale. Combined shows the values as lines in one graph; each line uses its own scale and the legend shows the value of each channel at that table's time.
 - **Time per table**: each table has its own slider under it to move the timeline in the log. Drag the time line on a graph in a table to move that table's time. The slider in the top bar and **Play** move all tables and the raw data together. Moving any slider or graph pauses playback.
@@ -53,6 +54,18 @@ The **Gauges** tab plays a log from Data Logging (live, imported or CSV) in six 
 - **Channel units** picks the unit shown in the tables and raw data for temperature, speed and pressure channels.
 - **Presets**: the whole setup is saved under a name. Type a name and press **Save preset** to store: the face, the number and label colors, the view type, the combined option and the channels in each of the 6 tables, and the Channel units. Pick a saved preset in the **Presets** list to load it again. Saving with an existing name updates that preset. **Delete** removes the selected preset and leaves the current setup as it is. Any manual change switches the list back to "Custom (not saved)". Presets are saved in this browser. Old presets from the earlier gauge layout load into the 6 tables. **Export all** saves every preset to a file named `nissanity-gauge-presets.json`. **Import** reads that file in this browser app, the desktop app, or the published site. A preset with the same name is updated. A new name is added. Import does not change the setup on screen. Pick a preset in the list to load it.
 - **Innovate Aux (2)** in a log is the Innovate gauge's 4-bar MAP sensor output, logged as volts (1-5 V). Gauges and graphs show it as pressure instead: 1 V = -1 bar, 5 V = +3 bar (so 2 V is 0 bar, atmosphere). The **Channel units** picker offers psi (default), bar, kPa and inHg. The full sensor range is -14.5 to 43.5 psi (-1 to +3 bar, about -29.5 inHg vacuum to 43.5 psi boost).
+
+## Compare
+
+The **Compare** tab puts up to 3 CSV data logs on the same 8 graphs. Graphs only, one graph per table.
+
+- **Data logs** panel: press **Upload CSV logs** and pick 1 to 3 CSV files. Each file fills the next empty slot (Log 1, Log 2, Log 3). A fourth file is skipped with a message until you remove a log. **Remove** clears a slot. The logs stay in the page only, not in the Data logs list.
+- **Colors**: each log has a color box. All lines from that log use its color on every graph.
+- **Shift per log**: the **Shift** slider moves one log earlier or later in time (in seconds). Use it to line up the same event in two logs (for example, the start of a pull).
+- **Cursor per log**: the **Cursor** slider moves the time line for one log only. The number boxes under each graph show each log's value at its own cursor.
+- **Global slider**: the slider in the top bar, **Play** and dragging on a graph move every log's cursor to the same time. This keeps the logs lined up while you move through the run.
+- **8 graphs**: each graph picks up to 3 channels with the **+ Add channel** list. Picked channels show as chips; press **×** to remove one. A graph holds 3 channels at most. The line style shows which channel is which: solid for the first channel, dashed for the second, dotted for the third. Each channel uses its own scale on the graph. A channel that is in one log but not another draws for the logs that have it. Without logs, the list shows the known channels so you can set up the graphs first.
+- **Channel units** picks the unit shown in the graphs for temperature, speed and pressure channels. **Presets** saves the channel picks of the 8 graphs under a name, and loads or deletes them again.
 
 ## Live logging
 
@@ -176,6 +189,7 @@ All paths in the app are relative, so it works under the `/<repo>/` path. Browse
 | `src/datalog.js`, `src/logbook.js` | Live OBD logging view, log import, list and export |
 | `src/obd.js` | ELM327 commands, Mode 01 PIDs, poll loop, USB / Bluetooth / WiFi / simulated transports |
 | `src/gauges.js`, `src/channels.js`, `src/units.js` | Gauges, bars, graphs and unit picker |
+| `src/compare.js` | Compare view: 3 logs on 8 overlay graphs |
 | `src/util.js`, `src/style.css` | Shared helpers and styles |
 | `server.ts` | Small static server for development, with the ELM327 WiFi bridge |
 | `desktop.ts` | Launcher for the built exe, with the ELM327 WiFi bridge |

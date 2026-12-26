@@ -301,7 +301,7 @@ let times = new Array(TABLE_COUNT).fill(0); // log time per table
 let rawViews = []; // raw numbers at the bottom
 let rawTime = 0; // log time of the raw data panel
 let sourceId = null; // log id, or null when no logs exist
-let builtId = null;
+let builtId; // undefined until the first build, so the tables show before any log is loaded
 let play = { t: 0, playing: false }; // top bar play time
 let drag = null; // { svg, pointerId, table } while a graph is being dragged
 let last = 0;
@@ -557,12 +557,29 @@ function tablePanel(i, specs, samples, log) {
   const t = prefs.tables[i];
   const present = t.keys.filter((k) => specs.some((s) => s.key === k)).slice(0, MAX_VALUES);
   const actSpecs = present.map((k) => specs.find((s) => s.key === k));
-  const pick = specs.length
-    ? specs.map((sp) => {
-      const on = t.keys.includes(sp.key);
-      return `<button class="chip${on ? ' on' : ''}" data-tpick="${escapeHtml(sp.key)}" data-table="${i}" aria-pressed="${on}"><i class="pick-dot" style="background:${sp.color}"></i>${escapeHtml(sp.label)}</button>`;
-    }).join('')
-    : '<span class="hint">No channels in this log.</span>';
+
+  // Picked channels as removable chips; channels not in the loaded log stay listed with a note.
+  const picked = t.keys.map((k) => {
+    const sp = specs.find((s) => s.key === k);
+    const known = sp ? null : CHANNELS.find((c) => c.key === k);
+    const label = sp ? sp.label : known ? known.label : k;
+    const dot = sp ? `<i class="pick-dot" style="background:${sp.color}"></i>` : '';
+    const miss = sp ? '' : '<span class="pick-missing">not in this log</span>';
+    return `<span class="picked-chip${sp ? '' : ' missing'}">${dot}${escapeHtml(label)}${miss}<button class="picked-x" data-tremove="${escapeHtml(k)}" data-table="${i}" aria-label="Remove ${escapeHtml(label)} from table ${i + 1}" title="Remove ${escapeHtml(label)}">×</button></span>`;
+  }).join('');
+
+  const addable = specs.filter((sp) => !t.keys.includes(sp.key));
+  let add;
+  if (t.keys.length >= MAX_VALUES) {
+    add = `<span class="hint table-full">Table full (${MAX_VALUES}/${MAX_VALUES}). Remove one to add another.</span>`;
+  } else if (!addable.length) {
+    add = `<span class="hint">${specs.length ? 'All channels are in this table.' : 'No channels in this log.'}</span>`;
+  } else {
+    add = `<select class="value-input table-add" data-tadd="${i}" aria-label="Add channel to table ${i + 1}">
+      <option value="">+ Add channel…</option>
+      ${addable.map((sp) => `<option value="${escapeHtml(sp.key)}">${escapeHtml(sp.label)}</option>`).join('')}
+    </select>`;
+  }
 
   let body;
   if (!actSpecs.length) {
@@ -590,10 +607,12 @@ function tablePanel(i, specs, samples, log) {
           <button class="chip${t.combined ? '' : ' on'}" data-tcombined="separate" data-table="${i}">Separate</button>
           <button class="chip${t.combined ? ' on' : ''}" data-tcombined="combined" data-table="${i}">Combined</button>
         </div>` : ''}
-        <span class="hint table-count">${actSpecs.length}/${MAX_VALUES}</span>
+        <span class="hint table-count">${t.keys.length}/${MAX_VALUES}</span>
       </div>
-      <div class="setup-row table-pick">${pick}</div>
-      <div class="table-msg hint" role="status"></div>
+      <div class="setup-row table-pick">
+        <span class="table-picked">${picked}</span>
+        ${add}
+      </div>
       <div class="table-body">${body}</div>
       <div class="table-slider-row">
         <input type="range" class="throttle-slider scrub table-scrub" data-table="${i}" min="0" max="${dur || 1}" step="${Math.max(0.01, dur / 1000)}" value="${times[i]}" aria-label="Table ${i + 1} log position"${log ? '' : ' disabled'}>
@@ -610,8 +629,11 @@ function rebuild(log) {
   tableLabels = [];
   rawViews = [];
 
+  // With a log, the channels come from the log. Without a log, list the known channels so the
+  // tables can be set up now; values show "--" until a log is loaded.
   const cols = columnsOf(log);
-  const specs = cols.map((col, i) => {
+  const source = cols.length ? cols : CHANNELS;
+  const specs = source.map((col, i) => {
     const color = col.key === 'rpm' ? '#38bdf8' : COLORS[i % COLORS.length];
     const baseUnit = col.unit || '';
     const unit = getUnit(col.key, baseUnit);
@@ -693,7 +715,7 @@ function rebuild(log) {
   }));
 
   // Unit pickers for every channel that has more than one unit.
-  const convertible = specs.filter((s) => canConvert(s.baseUnit, s.key));
+  const convertible = log ? specs.filter((s) => canConvert(s.baseUnit, s.key)) : [];
   ui.unitsPanel.hidden = !convertible.length;
   ui.units.innerHTML = convertible.map((s) => `
     <label class="unit-row">
@@ -1108,21 +1130,23 @@ export function mount(el) {
       afterPrefsChange();
       return;
     }
-    if (b.dataset.tpick) {
-      const key = b.dataset.tpick;
-      const idx = t.keys.indexOf(key);
-      if (idx >= 0) {
-        t.keys.splice(idx, 1);
-      } else {
-        if (t.keys.length >= MAX_VALUES) {
-          const msg = b.closest('.gauge-table').querySelector('.table-msg');
-          if (msg) msg.textContent = `Table ${i + 1} is full (${MAX_VALUES} values). Remove one first.`;
-          return;
-        }
-        t.keys.push(key);
-      }
+    if (b.dataset.tremove) {
+      const idx = t.keys.indexOf(b.dataset.tremove);
+      if (idx < 0) return;
+      t.keys.splice(idx, 1);
       afterPrefsChange();
     }
+  });
+
+  // Add a channel to one table from its Add channel list (4 values at most per table).
+  ui.tables.addEventListener('change', (e) => {
+    const sel = e.target.closest('[data-tadd]');
+    if (!sel || !sel.value) return;
+    const i = Number(sel.dataset.tadd);
+    const t = prefs.tables[i];
+    if (!t || t.keys.includes(sel.value) || t.keys.length >= MAX_VALUES) return;
+    t.keys.push(sel.value);
+    afterPrefsChange();
   });
 
   el.addEventListener('input', (e) => {
