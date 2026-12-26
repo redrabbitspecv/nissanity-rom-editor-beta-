@@ -2,7 +2,7 @@
 // Each graph picks up to 3 channels. Each log has its own color, its own time shift and its own
 // time cursor. The global slider (and Play) moves every cursor to the same time so the logs line up.
 // Each graph setup (the channels in the 8 graphs) can be saved as a named preset.
-import { clamp, fmt, escapeHtml, storageGet, storageSet, readFileText } from './util.js';
+import { clamp, fmt, escapeHtml, storageGet, storageSet, download, readFileText } from './util.js';
 import { parseLogCsv } from './logbook.js';
 import { convert, unitsFor, canConvert, getUnit, setUnit, subscribeUnits } from './units.js';
 import { CHANNELS } from './channels.js';
@@ -134,6 +134,81 @@ function doDeletePreset() {
   savePresets();
   renderPresetOptions();
   setPresetMsg(`Deleted preset "${name}". The current setup stays as it is.`);
+}
+
+// Preset file for export and import. One file holds all saved compare presets.
+const PRESET_FILE = 'nissanity-compare-presets.json';
+
+function exportPresets() {
+  if (!presets.length) {
+    setPresetMsg('No saved presets to export. Save a preset first.');
+    return;
+  }
+  const payload = {
+    app: 'nissanity',
+    kind: 'compare-presets',
+    version: 1,
+    exported: new Date().toISOString(),
+    presets: presets.map((p) => ({ name: p.name, tables: cleanTables(p.tables) })),
+  };
+  download(PRESET_FILE, JSON.stringify(payload, null, 2) + '\n', 'application/json');
+  setPresetMsg(`Exported ${presets.length} preset${presets.length === 1 ? '' : 's'} to ${PRESET_FILE}.`);
+}
+
+function parsePresetFile(text) {
+  let data;
+  try {
+    data = JSON.parse(text);
+  } catch {
+    throw new Error('The file is not valid JSON.');
+  }
+  const list = Array.isArray(data) ? data
+    : data && Array.isArray(data.presets) ? data.presets
+    : data && typeof data.name === 'string' && Array.isArray(data.tables) ? [data]
+    : null;
+  if (!list) throw new Error('No compare presets found in this file.');
+  const out = [];
+  for (const raw of list) {
+    if (!raw || typeof raw !== 'object') continue;
+    const name = typeof raw.name === 'string' ? raw.name.trim().slice(0, 40) : '';
+    if (!name || !Array.isArray(raw.tables)) continue;
+    out.push({ name, tables: cleanTables(raw.tables) });
+  }
+  if (!out.length) throw new Error('No compare presets found in this file.');
+  return out;
+}
+
+function doImportPresets(text) {
+  let list;
+  try {
+    list = parsePresetFile(text);
+  } catch (err) {
+    setPresetMsg('Could not import presets: ' + (err && err.message ? err.message : 'unknown error'));
+    return;
+  }
+  let added = 0;
+  let updated = 0;
+  let activeChanged = false;
+  for (const item of list) {
+    const existing = presets.find((p) => p.name.toLowerCase() === item.name.toLowerCase());
+    if (existing) {
+      existing.tables = item.tables;
+      updated++;
+      if (existing.id === activePreset) activeChanged = true;
+    } else {
+      const id = 'c-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6);
+      presets.push({ id, name: item.name, tables: item.tables });
+      added++;
+    }
+  }
+  // If the loaded preset was updated, the setup on screen no longer matches it.
+  if (activeChanged) activePreset = '';
+  savePresets();
+  renderPresetOptions();
+  const parts = [];
+  if (added) parts.push(`added ${added}`);
+  if (updated) parts.push(`updated ${updated}`);
+  setPresetMsg(`Imported ${list.length} preset${list.length === 1 ? '' : 's'} (${parts.join(', ')}). Pick one in the list to load it.`);
 }
 
 /* ---------- Data helpers ---------- */
@@ -624,6 +699,9 @@ export function mount(el) {
         <input class="value-input preset-name" id="cmp-preset-name" placeholder="Preset name" maxlength="40" spellcheck="false" autocomplete="off" aria-label="Preset name">
         <button class="btn small" id="cmp-preset-save">Save preset</button>
         <button class="btn small" id="cmp-preset-delete" disabled>Delete</button>
+        <button class="btn small" id="cmp-preset-export" title="Save all presets to a JSON file">Export all</button>
+        <button class="btn small" id="cmp-preset-import" title="Load presets from a JSON file">Import</button>
+        <input type="file" id="cmp-preset-file" accept=".json,application/json" hidden>
         <span class="hint" id="cmp-preset-msg" role="status"></span>
       </div>
     </div>
@@ -645,6 +723,9 @@ export function mount(el) {
   ui.presetName = el.querySelector('#cmp-preset-name');
   ui.presetSave = el.querySelector('#cmp-preset-save');
   ui.presetDelete = el.querySelector('#cmp-preset-delete');
+  ui.presetExport = el.querySelector('#cmp-preset-export');
+  ui.presetImport = el.querySelector('#cmp-preset-import');
+  ui.presetFile = el.querySelector('#cmp-preset-file');
   ui.presetMsg = el.querySelector('#cmp-preset-msg');
   ui.tables = el.querySelector('#cmp-tables');
   ui.unitsPanel = el.querySelector('#cmp-units-panel');
@@ -834,6 +915,22 @@ export function mount(el) {
     }
   });
   ui.presetDelete.addEventListener('click', doDeletePreset);
+  ui.presetExport.addEventListener('click', exportPresets);
+  ui.presetImport.addEventListener('click', () => {
+    ui.presetFile.value = '';
+    ui.presetFile.click();
+  });
+  ui.presetFile.addEventListener('change', async () => {
+    const file = ui.presetFile.files && ui.presetFile.files[0];
+    if (!file) return;
+    try {
+      doImportPresets(await readFileText(file));
+    } catch (err) {
+      setPresetMsg('Could not read the file: ' + (err && err.message ? err.message : 'unknown error'));
+    } finally {
+      ui.presetFile.value = '';
+    }
+  });
 
   // Channel units.
   ui.units.addEventListener('change', (e) => {

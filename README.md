@@ -65,7 +65,7 @@ The **Compare** tab puts up to 3 CSV data logs on the same 8 graphs. Graphs only
 - **Cursor per log**: the **Cursor** slider moves the time line for one log only. The number boxes under each graph show each log's value at its own cursor.
 - **Global slider**: the slider in the top bar, **Play** and dragging on a graph move every log's cursor to the same time. This keeps the logs lined up while you move through the run.
 - **8 graphs**: each graph picks up to 3 channels with the **+ Add channel** list. Picked channels show as chips; press **×** to remove one. A graph holds 3 channels at most. The line style shows which channel is which: solid for the first channel, dashed for the second, dotted for the third. Each channel uses its own scale on the graph. A channel that is in one log but not another draws for the logs that have it. Without logs, the list shows the known channels so you can set up the graphs first.
-- **Channel units** picks the unit shown in the graphs for temperature, speed and pressure channels. **Presets** saves the channel picks of the 8 graphs under a name, and loads or deletes them again.
+- **Channel units** picks the unit shown in the graphs for temperature, speed and pressure channels. **Presets** saves the channel picks of the 8 graphs under a name, and loads or deletes them again. **Export all** saves every compare preset to a file named `nissanity-compare-presets.json`. **Import** reads that file in the browser app, the desktop app, or the published site. A preset with the same name is updated. A new name is added. Import does not change the setup on screen. Pick a preset in the list to load it.
 
 ## Live logging
 
