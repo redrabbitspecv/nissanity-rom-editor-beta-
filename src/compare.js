@@ -330,6 +330,8 @@ const slots = Array.from({ length: SLOT_COUNT }, (_, i) => ({
   keys: new Set(),
 }));
 let axis = { lo: 0, hi: 1 };
+let viewZoom = { f0: 0, f1: 1 }; // visible part of the axis, as fractions
+const ZOOM_FACTOR = 1.8;
 let globalT = 0;
 let specs = [];
 let specByKey = new Map();
@@ -360,6 +362,80 @@ function computeAxis() {
   }
   if (!(hi > lo)) hi = lo + 1;
   axis = { lo, hi };
+}
+
+/* ---------- Graph zoom (one shared view window for all 8 graphs) ---------- */
+
+function viewWindow() {
+  const span = axis.hi - axis.lo || 1;
+  return { lo: axis.lo + viewZoom.f0 * span, hi: axis.lo + viewZoom.f1 * span };
+}
+
+function minViewFrac() {
+  const span = axis.hi - axis.lo || 1;
+  const minSec = Math.min(span, Math.max(0.05, span / 1000));
+  return Math.max(1e-4, minSec / span);
+}
+
+function syncCompareZoom() {
+  if (!ui.zoomPan) return;
+  const hasLogs = activeSlots().length > 0;
+  const spanFrac = viewZoom.f1 - viewZoom.f0;
+  const full = !hasLogs || spanFrac >= 0.9999;
+  const win = viewWindow();
+  ui.zoomPan.disabled = full;
+  ui.zoomPan.value = String(Math.round((full ? 0 : viewZoom.f0 / (1 - spanFrac)) * 1000));
+  if (ui.zoomLabel) ui.zoomLabel.textContent = hasLogs ? `${win.lo.toFixed(1)}–${win.hi.toFixed(1)} s` : '--';
+  if (ui.zoomReset) ui.zoomReset.disabled = full;
+  if (ui.zoomOut) ui.zoomOut.disabled = full;
+  if (ui.zoomIn) ui.zoomIn.disabled = !hasLogs || spanFrac <= minViewFrac() + 1e-6;
+}
+
+function redrawComparePaths() {
+  if (!ui.root) return;
+  const win = viewWindow();
+  for (const tv of tableViews) {
+    for (const p of tv.paths) {
+      if (!p.slot || !p.spec) continue;
+      p.el.setAttribute('d', tracePath(p.slot, p.spec));
+    }
+  }
+  for (const el of ui.tables.querySelectorAll('[data-axis-lo]')) el.textContent = win.lo.toFixed(1) + ' s';
+  for (const el of ui.tables.querySelectorAll('[data-axis-hi]')) el.textContent = win.hi.toFixed(1) + ' s';
+  paint();
+}
+
+function setViewZoom(f0, f1) {
+  let a = clamp(Math.min(f0, f1), 0, 1);
+  let b = clamp(Math.max(f0, f1), 0, 1);
+  const minFrac = minViewFrac();
+  if (b - a < minFrac) {
+    const c = (a + b) / 2;
+    a = clamp(c - minFrac / 2, 0, 1 - minFrac);
+    b = a + minFrac;
+  }
+  viewZoom = { f0: a, f1: b };
+  if (activeSlots().length) {
+    const win = viewWindow();
+    globalT = clamp(globalT, win.lo, win.hi);
+    for (const s of activeSlots()) s.t = clamp(s.t, win.lo, win.hi);
+  }
+  syncCompareZoom();
+  redrawComparePaths();
+}
+
+function zoomCompareAt(centerSec, factor) {
+  if (!activeSlots().length) return;
+  const span = axis.hi - axis.lo || 1;
+  const win = viewWindow();
+  let c = centerSec;
+  if (c == null) c = globalT > win.lo && globalT < win.hi ? globalT : (win.lo + win.hi) / 2;
+  const curSpan = win.hi - win.lo;
+  const minSec = Math.min(span, Math.max(0.05, span / 1000));
+  const newSpan = clamp(curSpan / factor, minSec, span);
+  let lo = c - ((c - win.lo) / curSpan) * newSpan;
+  lo = clamp(lo, axis.lo, axis.hi - newSpan);
+  setViewZoom((lo - axis.lo) / span, (lo + newSpan - axis.lo) / span);
 }
 
 function setMsg(text) {
@@ -423,15 +499,25 @@ function tracePath(slot, sp) {
   const samples = slot.log.samples;
   const n = samples.length;
   if (!n) return '';
-  const loT = axis.lo;
-  const spanT = axis.hi - axis.lo || 1;
+  const win = viewWindow();
+  const loT = win.lo;
+  const spanT = win.hi - win.lo || 1;
   const sc = sp.range;
   const span = sc.max - sc.min || 1;
-  const stepN = Math.max(1, Math.ceil(n / 400));
+  // Draw only the samples in the view window, plus one neighbor on each side so lines reach the edges.
+  let i0 = 0;
+  while (i0 < n && samples[i0].t + slot.shift < loT) i0++;
+  let i1 = n - 1;
+  while (i1 >= 0 && samples[i1].t + slot.shift > win.hi) i1--;
+  const start = Math.max(0, i0 - 1);
+  const end = Math.min(n - 1, i1 + 1);
+  if (start > end) return '';
+  const count = end - start + 1;
+  const stepN = Math.max(1, Math.ceil(count / 600));
   let d = '';
   let pen = false;
-  for (let i = 0; i < n; i++) {
-    if (i % stepN !== 0 && i !== n - 1) continue;
+  for (let i = start; i <= end; i++) {
+    if ((i - start) % stepN !== 0 && i !== end) continue;
     const s = samples[i];
     const val = shownValue(sp, s[sp.key]);
     if (!Number.isFinite(val)) { pen = false; continue; }
@@ -452,7 +538,7 @@ function graphBody(i, actSpecs) {
       if (!s.keys.has(sp.key)) continue;
       const d = tracePath(s, sp);
       if (!d) continue;
-      paths.push(`<path class="graph-line" d="${d}" style="stroke:${s.color}"${dash ? ` stroke-dasharray="${dash}"` : ''}/>`);
+      paths.push(`<path class="graph-line" data-key="${escapeHtml(sp.key)}" data-slot="${s.index}" d="${d}" style="stroke:${s.color}"${dash ? ` stroke-dasharray="${dash}"` : ''}/>`);
     }
   });
   const cursors = act.map((s) => `<line class="graph-cursor cmp-gcursor" data-cursor="${s.index}" x1="2" x2="2" y1="0" y2="${H}" style="stroke:${s.color}"/>`).join('');
@@ -476,7 +562,7 @@ function graphBody(i, actSpecs) {
       ${paths.join('')}
       ${cursors}
     </svg>
-    <div class="cmp-axis"><span>${axis.lo.toFixed(1)} s</span><span>${axis.hi.toFixed(1)} s</span></div>
+    <div class="cmp-axis"><span data-axis-lo>${viewWindow().lo.toFixed(1)} s</span><span data-axis-hi>${viewWindow().hi.toFixed(1)} s</span></div>
     <div class="cmp-legend">${legend}</div>
     <div class="cmp-readout">
       <div class="cmp-ro-row head"><span class="cmp-ro-name"></span>${heads}</div>
@@ -540,10 +626,15 @@ function renderTables() {
   const panels = [...ui.tables.querySelectorAll('.cmp-table')];
   for (let i = 0; i < TABLE_COUNT; i++) {
     const panel = panels[i];
-    const tv = { cursors: [], cells: [] };
+    const tv = { cursors: [], cells: [], paths: [] };
     if (panel) {
       for (const line of panel.querySelectorAll('[data-cursor]')) {
         tv.cursors.push({ slot: Number(line.dataset.cursor), line });
+      }
+      for (const el of panel.querySelectorAll('path.graph-line')) {
+        const sp = specByKey.get(el.dataset.key);
+        const slot = slots[Number(el.dataset.slot)];
+        if (sp && slot) tv.paths.push({ el, spec: sp, slot });
       }
       for (const el of panel.querySelectorAll('[data-ro]')) {
         const [slotStr, key] = el.dataset.ro.split('|');
@@ -572,8 +663,9 @@ function renderUnits() {
 
 function paint() {
   if (!ui.root) return;
-  const spanT = axis.hi - axis.lo || 1;
-  const xOf = (t) => (2 + clamp((t - axis.lo) / spanT, 0, 1) * 296).toFixed(1);
+  const win = viewWindow();
+  const spanT = win.hi - win.lo || 1;
+  const xOf = (t) => (2 + ((t - win.lo) / spanT) * 296).toFixed(1);
 
   for (const tv of tableViews) {
     for (const c of tv.cursors) {
@@ -598,10 +690,10 @@ function paint() {
     const ti = tInputs[s.index];
     if (ti) {
       ti.disabled = !s.log;
-      ti.min = String(axis.lo);
-      ti.max = String(axis.hi);
+      ti.min = String(win.lo);
+      ti.max = String(win.hi);
       ti.step = String(Math.max(0.01, spanT / 1000));
-      ti.value = String(s.t);
+      ti.value = String(clamp(s.t, win.lo, win.hi));
     }
     const tl = tLabels[s.index];
     if (tl) tl.textContent = s.log ? `${s.t.toFixed(1)} s` : '--';
@@ -612,13 +704,13 @@ function paint() {
   if (ui.scrub) {
     const any = activeSlots().length > 0;
     ui.scrub.disabled = !any;
-    ui.scrub.min = String(axis.lo);
-    ui.scrub.max = String(axis.hi);
+    ui.scrub.min = String(win.lo);
+    ui.scrub.max = String(win.hi);
     ui.scrub.step = String(Math.max(0.01, spanT / 1000));
-    ui.scrub.value = String(globalT);
+    ui.scrub.value = String(clamp(globalT, win.lo, win.hi));
   }
   if (ui.timeLabel) {
-    ui.timeLabel.textContent = activeSlots().length ? `${globalT.toFixed(1)} / ${axis.hi.toFixed(1)} s` : 'no logs';
+    ui.timeLabel.textContent = activeSlots().length ? `${globalT.toFixed(1)} / ${win.hi.toFixed(1)} s` : 'no logs';
   }
   if (ui.play) {
     ui.play.disabled = !activeSlots().length;
@@ -639,6 +731,7 @@ function renderAll() {
   renderSlots();
   renderTables();
   renderUnits();
+  syncCompareZoom();
   paint();
 }
 
@@ -663,9 +756,10 @@ function frame() {
   last = now;
   if (!(dt > 0)) dt = 0.016;
   dt = Math.min(dt, 0.1);
-  globalT = Math.min(axis.hi, globalT + dt);
+  const win = viewWindow();
+  globalT = Math.min(win.hi, globalT + dt);
   for (const s of activeSlots()) s.t = globalT;
-  if (globalT >= axis.hi) play.playing = false;
+  if (globalT >= win.hi) play.playing = false;
   paint();
 }
 
@@ -690,6 +784,15 @@ export function mount(el) {
       <button class="btn small" id="cmp-play" disabled>▶ Play</button>
       <input type="range" id="cmp-scrub" class="throttle-slider scrub" min="0" max="1" step="0.01" value="0" disabled aria-label="Global time for all graphs">
       <span class="drive-val" id="cmp-time">no logs</span>
+    </div>
+    <div class="drive-bar zoom-bar" id="cmp-zoom-bar">
+      <span class="drive-label" data-i18n="zoom.label">Zoom</span>
+      <button class="btn small" id="cmp-zoom-out" title="Zoom out" data-i18n-title="zoom.out">−</button>
+      <button class="btn small" id="cmp-zoom-in" title="Zoom in" data-i18n-title="zoom.in">＋</button>
+      <input type="range" id="cmp-zoom-pan" class="throttle-slider zoom-pan" min="0" max="1000" step="1" value="0" disabled aria-label="Zoom window position" data-i18n-aria="zoom.pan">
+      <span class="drive-val zoom-label" id="cmp-zoom-label">--</span>
+      <button class="btn small" id="cmp-zoom-reset" data-i18n="zoom.reset">Reset</button>
+      <span class="hint" data-i18n="zoom.hint">Use + and − or the mouse wheel on a graph. Drag the bar to move the view.</span>
     </div>
     <div class="panel gauge-setup" id="cmp-setup">
       <div class="panel-head"><h3 data-i18n="compare.setup">Compare setup</h3><span class="hint" data-i18n="compare.setupHint">8 graphs, up to 3 channels each. Each log has its own color, shift and cursor.</span></div>
@@ -719,6 +822,11 @@ export function mount(el) {
   ui.play = el.querySelector('#cmp-play');
   ui.scrub = el.querySelector('#cmp-scrub');
   ui.timeLabel = el.querySelector('#cmp-time');
+  ui.zoomIn = el.querySelector('#cmp-zoom-in');
+  ui.zoomOut = el.querySelector('#cmp-zoom-out');
+  ui.zoomPan = el.querySelector('#cmp-zoom-pan');
+  ui.zoomLabel = el.querySelector('#cmp-zoom-label');
+  ui.zoomReset = el.querySelector('#cmp-zoom-reset');
   ui.presetSelect = el.querySelector('#cmp-preset-select');
   ui.presetName = el.querySelector('#cmp-preset-name');
   ui.presetSave = el.querySelector('#cmp-preset-save');
@@ -759,6 +867,7 @@ export function mount(el) {
       }
     }
     setMsg(msgs.join(' '));
+    viewZoom = { f0: 0, f1: 1 };
     computeAxis();
     globalT = clamp(globalT, axis.lo, axis.hi);
     renderAll();
@@ -776,6 +885,7 @@ export function mount(el) {
     s.t = 0;
     s.keys = new Set();
     play.playing = false;
+    viewZoom = { f0: 0, f1: 1 };
     setMsg(`Removed ${name} from Log ${s.index + 1}.`);
     renderAll();
   });
@@ -808,6 +918,7 @@ export function mount(el) {
       globalT = clamp(globalT, axis.lo, axis.hi);
       for (const o of activeSlots()) o.t = clamp(o.t, axis.lo, axis.hi);
       renderTables();
+      syncCompareZoom();
       paint();
     }
   });
@@ -845,8 +956,9 @@ export function mount(el) {
   ui.play.addEventListener('click', () => {
     if (!activeSlots().length) return;
     if (!play.playing) {
-      if (globalT >= axis.hi) {
-        globalT = axis.lo;
+      const win = viewWindow();
+      if (globalT < win.lo || globalT >= win.hi) {
+        globalT = win.lo;
         for (const s of activeSlots()) s.t = globalT;
       }
       play.playing = true;
@@ -857,13 +969,39 @@ export function mount(el) {
     paint();
   });
 
+  // Zoom controls: buttons, pan bar and mouse wheel over a graph.
+  ui.zoomIn.addEventListener('click', () => zoomCompareAt(null, ZOOM_FACTOR));
+  ui.zoomOut.addEventListener('click', () => zoomCompareAt(null, 1 / ZOOM_FACTOR));
+  ui.zoomReset.addEventListener('click', () => setViewZoom(0, 1));
+  ui.zoomPan.addEventListener('input', () => {
+    if (!activeSlots().length) return;
+    const spanFrac = viewZoom.f1 - viewZoom.f0;
+    if (spanFrac >= 0.9999) return;
+    const pos = clamp(Number(ui.zoomPan.value) / 1000, 0, 1) * (1 - spanFrac);
+    setViewZoom(pos, pos + spanFrac);
+  });
+  ui.tables.addEventListener('wheel', (ev) => {
+    if (!activeSlots().length) return;
+    const svg = ev.target && ev.target.closest ? ev.target.closest('svg.cmp-svg') : null;
+    if (!svg) return;
+    ev.preventDefault();
+    const rect = svg.getBoundingClientRect();
+    if (!rect.width) return;
+    const vbX = ((ev.clientX - rect.left) / rect.width) * 300;
+    const frac = clamp((vbX - 2) / 296, 0, 1);
+    const win = viewWindow();
+    const at = win.lo + frac * (win.hi - win.lo);
+    zoomCompareAt(at, ev.deltaY < 0 ? ZOOM_FACTOR : 1 / ZOOM_FACTOR);
+  }, { passive: false });
+
   function scrubGraphTo(ev) {
     if (!drag) return;
     const rect = drag.svg.getBoundingClientRect();
     if (!rect.width) return;
     const vbX = ((ev.clientX - rect.left) / rect.width) * 300;
     const frac = clamp((vbX - 2) / 296, 0, 1);
-    globalT = axis.lo + frac * (axis.hi - axis.lo);
+    const win = viewWindow();
+    globalT = win.lo + frac * (win.hi - win.lo);
     for (const s of activeSlots()) s.t = globalT;
     paint();
   }

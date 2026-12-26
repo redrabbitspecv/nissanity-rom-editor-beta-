@@ -127,6 +127,13 @@ const DICT = {
     'flash.all': 'All',
     'flash.none': 'None',
     'flash.stopKernel': 'Stop kernel (ECU reset)',
+
+    'zoom.label': 'Zoom',
+    'zoom.in': 'Zoom in',
+    'zoom.out': 'Zoom out',
+    'zoom.reset': 'Reset',
+    'zoom.pan': 'Zoom window position',
+    'zoom.hint': 'Use + and − or the mouse wheel on a graph. Drag the bar to move the view.',
   },
 
   fr: {
@@ -246,6 +253,13 @@ const DICT = {
     'flash.all': 'Tout',
     'flash.none': 'Aucun',
     'flash.stopKernel': "Arrêter le noyau (réinitialiser l'ECU)",
+
+    'zoom.label': 'Zoom',
+    'zoom.in': 'Zoom avant',
+    'zoom.out': 'Zoom arrière',
+    'zoom.reset': 'Réinitialiser',
+    'zoom.pan': 'Position de la fenêtre de zoom',
+    'zoom.hint': 'Utilisez + et − ou la molette de la souris sur un graphique. Faites glisser la barre pour déplacer la vue.',
   },
 
   es: {
@@ -365,6 +379,13 @@ const DICT = {
     'flash.all': 'Todos',
     'flash.none': 'Ninguno',
     'flash.stopKernel': 'Detener núcleo (reiniciar ECU)',
+
+    'zoom.label': 'Zoom',
+    'zoom.in': 'Acercar',
+    'zoom.out': 'Alejar',
+    'zoom.reset': 'Restablecer',
+    'zoom.pan': 'Posición de la ventana de zoom',
+    'zoom.hint': 'Usa + y − o la rueda del ratón sobre un gráfico. Arrastra la barra para mover la vista.',
   },
 };
 
