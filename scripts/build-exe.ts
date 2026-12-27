@@ -6,6 +6,7 @@ const root = join(import.meta.dir, "..");
 const release = join(root, "release");
 mkdirSync(release, { recursive: true });
 
+const pkg = await Bun.file(join(root, "package.json")).json();
 const icon = join(root, "assets", "icon.ico");
 const out = join(release, "Nissanity.exe");
 const args = [
@@ -14,6 +15,7 @@ const args = [
   "--asset", join(root, "index.html"),
   "--asset", join(root, "src"),
   "--asset", join(root, "assets"),
+  "--define", `process.env.NISSANITY_VERSION=${JSON.stringify(pkg.version)}`,
   "--outfile", out,
   "--windows-hide-console",
   "--windows-title", "Nissanity",

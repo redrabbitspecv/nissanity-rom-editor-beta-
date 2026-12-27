@@ -9,7 +9,7 @@ An original blue-themed Nissan tuning and data-logging web app.
 - **DataLab** — tools for data logs. Pick a log (from Data Logging or an uploaded CSV) once for all sections. **Trim a data log**: view RPM and MPH on a graph, choose a start and end time and save the smaller log as a CSV file that starts at 0 s. **Performance times**: 0–60 mph, 30–50 mph, 40–60 mph, 1/8 mile and 1/4 mile from the Vehicle Speed channel. **Virtual dyno**: estimate horsepower and torque from speed and RPM, with a dyno graph.
 - **ROM & Definitions** — load XML definitions and a ROM, set table shape, type, scale and offset.
 - **Flash & Dump** — read a ROM dump from the ECU over a USB K-line adapter, check which erase blocks differ, and reflash ticked blocks. See "Flash & Dump" below.
-- **Settings** — pick the language (English, French or Spanish; English is the default) and the color theme (12 themes; the blue theme is the default). Both choices are saved in this browser.
+- **Settings** — pick the language (English, French or Spanish; English is the default) and the color theme (12 themes; the blue theme is the default). Both choices are saved in this browser. **Check for update** finds the newest GitHub release, downloads its `Nissanity.exe` and swaps it in place, then restarts the app. You do not need to uninstall first. See "Updates" below.
 
 The app runs fully in your browser. No data leaves your computer. No ROM files, ROM definitions or third-party tuning software code are included. Use it only with files you have the right to use.
 
@@ -42,6 +42,18 @@ bun run installer
 This makes `release/Nissanity-Setup-<version>.exe`. It installs for the current user only, so it needs no admin rights. It adds Start Menu and Desktop shortcuts and an Uninstall entry. The installer script is `installer/installer.nsi` and uses NSIS. If NSIS is not on your PATH, the build downloads a portable copy to `.cache/nsis`.
 
 The version number comes from `package.json`.
+
+## Updates
+
+In the built Windows app, open **Settings** and press **Check for update** in the **App update** panel.
+
+1. **Check for update** asks GitHub for the latest Nissanity release and compares its version with the app. If the app is already the newest version, it says so.
+2. When a newer version exists, press **Download update**. The app downloads `Nissanity.exe` from the release into its own folder and shows the progress.
+3. Press **Install and restart**. The app renames its current exe, puts the new `Nissanity.exe` in its place, starts the new copy and the page reloads.
+
+The update keeps your Start Menu and Desktop shortcuts, your settings and your installed location. The app must be able to write in the folder of `Nissanity.exe`; the installer installs in your user folder, so this works without admin rights. The update checks the file size, the Windows app header and the SHA-256 digest from GitHub before it installs.
+
+The check uses the GitHub API anonymously (60 requests per hour per address). The app version comes from `package.json` at build time; update it and make a new tag to release. The browser site on GitHub Pages cannot update itself, so the panel there only shows a note. Running from source (`bun run dev` or `bun run desktop.ts`) also shows a note.
 
 ## Gauges
 
@@ -239,9 +251,10 @@ All paths in the app are relative, so it works under the `/<repo>/` path. Browse
 | `src/gauges.js`, `src/channels.js`, `src/units.js` | Gauges, bars, graphs and unit picker |
 | `src/compare.js` | Compare view: 3 logs on 8 overlay graphs |
 | `src/datalab.js` | DataLab view: trim a data log, performance times (0–60 mph, 30–50 mph, 40–60 mph, 1/8 and 1/4 mile), virtual dyno |
+| `src/settings.js` | Settings view: language, theme and app update |
 | `src/util.js`, `src/style.css` | Shared helpers and styles |
 | `server.ts` | Small static server for development, with the ELM327 WiFi bridge |
-| `desktop.ts` | Launcher for the built exe, with the ELM327 WiFi bridge |
+| `desktop.ts` | Launcher for the built exe: static server, ELM327 WiFi bridge and GitHub updater |
 | `assets/logo.png` | Nissanity wordmark shown in the top bar |
 | `scripts/` | Build scripts and the icon drawer (`scripts/make-icon.py` draws the brush-style N icon) |
 | `installer/installer.nsi` | Windows installer script |
