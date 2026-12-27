@@ -6,6 +6,7 @@ An original blue-themed Nissan tuning and data-logging web app.
 - **Data Logging** — live log from an ELM327 OBD-II adapter (USB, Bluetooth LE or WiFi), or import CSV or markdown-table logs, and keep the history. See "Live logging" below.
 - **Gauges** — six tables. Each table picks up to 4 channels and shows them as dial gauges, channel bars or line graphs (separate or combined), with its own time slider. Channels not used in any table show as raw numbers at the bottom. Pick a black, white or silver gauge face and the font colors, with a unit picker for temperature, speed and pressure channels.
 - **Compare** — upload up to 3 CSV data logs and put them on the same graphs in 8 tables. Each graph picks up to 3 channels. Give each log its own color, shift and time cursor, and use the global slider to line the logs up. See "Compare" below.
+- **DataLab** — tools for data logs. Pick a log (from Data Logging or an uploaded CSV) once for all sections. **Trim a data log**: view RPM and MPH on a graph, choose a start and end time and save the smaller log as a CSV file that starts at 0 s. **Performance times**: 0–60 mph, 30–50 mph, 40–60 mph, 1/8 mile and 1/4 mile from the Vehicle Speed channel. **Virtual dyno**: estimate horsepower and torque from speed and RPM, with a dyno graph.
 - **ROM & Definitions** — load XML definitions and a ROM, set table shape, type, scale and offset.
 - **Flash & Dump** — read a ROM dump from the ECU over a USB K-line adapter, check which erase blocks differ, and reflash ticked blocks. See "Flash & Dump" below.
 - **Settings** — pick the language (English, French or Spanish; English is the default) and the color theme (12 themes; the blue theme is the default). Both choices are saved in this browser.
@@ -56,6 +57,50 @@ The **Gauges** tab plays a log from Data Logging (live, imported or CSV) in six 
 - **Channel units** picks the unit shown in the tables and raw data for temperature, speed and pressure channels.
 - **Presets**: the whole setup is saved under a name. Type a name and press **Save preset** to store: the face, the number and label colors, the view type, the combined option and the channels in each of the 6 tables, and the Channel units. Pick a saved preset in the **Presets** list to load it again. Saving with an existing name updates that preset. **Delete** removes the selected preset and leaves the current setup as it is. Any manual change switches the list back to "Custom (not saved)". Presets are saved in this browser. Old presets from the earlier gauge layout load into the 6 tables. **Export all** saves every preset to a file named `nissanity-gauge-presets.json`. **Import** reads that file in this browser app, the desktop app, or the published site. A preset with the same name is updated. A new name is added. Import does not change the setup on screen. Pick a preset in the list to load it.
 - **Innovate Aux (2)** in a log is the Innovate gauge's 4-bar MAP sensor output, logged as volts (1-5 V). Gauges and graphs show it as pressure instead: 1 V = -1 bar, 5 V = +3 bar (so 2 V is 0 bar, atmosphere). The **Channel units** picker offers psi (default), bar, kPa and inHg. The full sensor range is -14.5 to 43.5 psi (-1 to +3 bar, about -29.5 inHg vacuum to 43.5 psi boost).
+
+## DataLab
+
+The **DataLab** tab holds tools for data logs.
+
+### Data log
+
+Pick a log from Data Logging, or press **Upload CSV** to load a CSV file from your computer. An uploaded file stays in this tab and does not go into Data Logs. The Trim and Performance sections both use this log.
+
+**Speed unit in the log**: pick **km/h** or **mph**, whichever unit the log's speed column uses. The Trim graph and the Performance times show and use speed in mph.
+
+### Trim a data log
+
+- **Graph**: a line graph shows Engine RPM (blue) and speed in MPH (amber) for the whole log. The chosen trim window is bright, with dashed lines at the start and end; the parts that will be cut are dimmed. Each line has its own scale, shown in the legend. The graph follows the sliders as you move them.
+- **Start time / End time**: drag the sliders or type the times in seconds. The line under them shows how many samples and seconds the selection keeps. When the start time passes the end time, the end time moves with it. When the end time passes the start time, the start time moves with it.
+- **Save trimmed CSV**: saves the samples in the selected time range to `nissanity-<name>-trimmed-<start>s-<end>s.csv`. Time in the file starts at 0 s. Import that file on the Data Logging tab to play it on the Gauges tab or compare it on the Compare tab.
+
+### Performance times
+
+This section uses the **Vehicle Speed** channel of the log. It shows five times: **0–60 mph**, **30–50 mph**, **40–60 mph**, **1/8 mile** and **1/4 mile**.
+
+- **Window start / Window end**: drag the sliders or type seconds to set the part of the log to check. Use it to pick one pull when the log has more than one.
+- **0–60 mph**: time from the launch to 60 mph. The launch is the last sample at or below 1 mph before the car starts to move. If the car does not stop in the window, or does not reach 60 mph, the card shows `--` and why.
+- **30–50 mph / 40–60 mph**: time between the first crossing of the lower speed and the next crossing of the higher speed in the window.
+- **1/8 mile / 1/4 mile**: time from the launch to 660 ft (1/8 mile) and 1320 ft (1/4 mile). Distance comes from the speed over time (trapezoid sum). These times also need a launch in the window.
+- Times use straight-line steps between samples, so a higher sample rate gives a more exact time. The test log's sample rate sets the smallest time step.
+
+### Virtual dyno
+
+This section estimates engine horsepower and torque from the log's **Vehicle Speed** and **Engine RPM** channels, and shows them on a dyno graph (HP in red, torque in blue, RPM along the bottom). It is an estimate, not a real dyno.
+
+- **Vehicle weight (lb)**: the car with the driver and fuel. Saved in this browser.
+- **Drivetrain loss (%)**: percent lost in the gearbox and drivetrain (default 15). Engine HP and torque include this loss; the Wheel HP and Wheel torque cards do not. Saved in this browser.
+- **Drag Cd·A (ft²)**: drag coefficient times frontal area (default 7). Saved in this browser.
+- **Smoothing (s)**: time span used to measure the speed change (default 0.3 s). A larger value gives a smoother, lower curve. Saved in this browser.
+- **Pull start / Pull end**: the part of the log for one pull in one gear. Pick the window so the RPM rises through one gear only.
+
+How the numbers are made:
+
+- Speed changes to ft/s. Acceleration is the speed change over the smoothing span on each side of a sample.
+- Force at the wheels (lb) = (weight / 32.174) × acceleration + drag. Drag = 0.5 × air density × Cd·A × speed² + 0.015 × weight.
+- Wheel HP = force × speed / 550. Engine HP = wheel HP / (1 − drivetrain loss).
+- Torque (lb-ft) = HP × 5252 / RPM.
+- Points need RPM of 1000 or more and positive power. The cards show Peak HP, Peak torque, Wheel HP and Wheel torque, each with its RPM.
 
 ## Compare
 
@@ -193,6 +238,7 @@ All paths in the app are relative, so it works under the `/<repo>/` path. Browse
 | `src/obd.js` | ELM327 commands, Mode 01 PIDs, poll loop, USB / Bluetooth / WiFi / simulated transports |
 | `src/gauges.js`, `src/channels.js`, `src/units.js` | Gauges, bars, graphs and unit picker |
 | `src/compare.js` | Compare view: 3 logs on 8 overlay graphs |
+| `src/datalab.js` | DataLab view: trim a data log, performance times (0–60 mph, 30–50 mph, 40–60 mph, 1/8 and 1/4 mile), virtual dyno |
 | `src/util.js`, `src/style.css` | Shared helpers and styles |
 | `server.ts` | Small static server for development, with the ELM327 WiFi bridge |
 | `desktop.ts` | Launcher for the built exe, with the ELM327 WiFi bridge |

@@ -113,6 +113,7 @@ body {
 }
 .tabs {
   display: flex;
+  flex-wrap: wrap;
   gap: 6px;
   padding: 4px;
   border-radius: 12px;
@@ -917,6 +918,49 @@ main { padding: 20px 24px 40px; max-width: 1720px; margin: 0 auto; }
   .flash-layout { grid-template-columns: 1fr; }
 }
 
+/* ---------- DataLab ---------- */
+.datalab-panel { padding-bottom: 6px; margin-bottom: 16px; }
+.datalab-panel:last-child { margin-bottom: 0; }
+.dl-graph { margin: 0 0 12px; padding: 8px 10px 6px; border: 1px solid var(--line-soft); border-radius: 10px; background: var(--card-bg); }
+.dl-graph-svg { display: block; width: 100%; height: 170px; border-radius: 6px; }
+.dl-graph-svg.dyno { height: 210px; }
+.dl-graph-svg .dl-dyno-grid { stroke: var(--line-soft); stroke-width: 1; vector-effect: non-scaling-stroke; opacity: 0.6; }
+.dl-dyno-inputs { display: flex; flex-wrap: wrap; gap: 10px 12px; align-items: flex-end; margin-bottom: 12px; }
+.dl-dyno-inputs .dl-field { flex: 0 1 150px; }
+.dl-dyno-inputs .dl-field .value-input { width: 100%; flex: 0 0 auto; }
+.dl-graph-svg .graph-base { stroke: var(--line-soft); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.dl-graph-svg .graph-line { fill: none; stroke-width: 1.8; stroke-linejoin: round; stroke-linecap: round; vector-effect: non-scaling-stroke; }
+.dl-graph-svg .dl-graph-dim { fill: rgba(0, 0, 0, 0.45); }
+.dl-graph-svg .dl-graph-edge { stroke: var(--txt-strong); stroke-width: 1; stroke-dasharray: 4 3; vector-effect: non-scaling-stroke; opacity: 0.85; }
+.dl-graph-axis { display: flex; justify-content: space-between; margin-top: 4px; font-size: 10px; color: var(--faint); font-variant-numeric: tabular-nums; }
+.dl-graph-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; margin-top: 6px; font-size: 11.5px; color: var(--muted); }
+.dl-graph-leg { display: inline-flex; align-items: center; gap: 5px; }
+.dl-graph-leg i { display: inline-block; width: 14px; height: 3px; border-radius: 2px; }
+.dl-graph-leg b { color: var(--txt-2); font-weight: 650; font-variant-numeric: tabular-nums; }
+.dl-graph-win { margin-left: auto; color: var(--txt-2); font-variant-numeric: tabular-nums; }
+.dl-perf-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin-top: 14px; }
+.dl-perf-card { background: var(--card-bg-2); border: 1px solid var(--line-soft); border-radius: 10px; padding: 10px 12px; display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.dl-perf-label { font-size: 9.5px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--faint); }
+.dl-perf-val { font-size: 20px; font-weight: 750; color: var(--txt-strong); font-variant-numeric: tabular-nums; }
+.dl-perf-val.missing { color: var(--faint); }
+.dl-perf-note { font-size: 10.5px; color: var(--muted); line-height: 1.35; }
+.dl-body { padding: 4px 16px 0; }
+.dl-row { display: flex; flex-wrap: wrap; gap: 10px 12px; align-items: flex-end; margin-bottom: 12px; }
+.dl-field { display: flex; flex-direction: column; gap: 5px; min-width: 0; font-size: 9.5px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--faint); }
+.dl-field-grow { flex: 1; min-width: 220px; }
+.dl-field .value-input { text-transform: none; letter-spacing: 0; font-size: 12.5px; padding: 7px 10px; }
+.dl-range-row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 16px; }
+.dl-ctl { display: flex; align-items: center; gap: 10px; }
+.dl-slider { flex: 1; min-width: 80px; }
+.dl-num { width: 86px; flex: 0 0 auto; }
+.dl-summary { margin: 0 0 12px; font-size: 12px; color: var(--txt-2); font-variant-numeric: tabular-nums; }
+.dl-keep { margin-top: 12px; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.dl-actions { display: flex; gap: 8px; align-items: center; margin: 12px 0 10px; }
+.dl-actions .btn:disabled { opacity: 0.38; cursor: default; }
+.datalab-panel > .side-note { margin: 4px 16px 12px; }
+.datalab-panel .log-msg { margin: 0 0 10px; }
+@media (max-width: 640px) { .dl-range-row { grid-template-columns: 1fr; } }
+
 /* ---------- Theme overrides ---------- */
 :root[data-theme="red-silver-white"] {
   --bg0: #0e0e11; --bg1: #1a1a20; --bg2: #26262e;
@@ -1273,6 +1317,7 @@ main { padding: 20px 24px 40px; max-width: 1720px; margin: 0 auto; }
 
 /* ---------- Responsive ---------- */
 @media (max-width: 1320px) {
+  .topbar { flex-wrap: wrap; }
   .map-layout { grid-template-columns: 210px minmax(0, 1fr); }
   .map-info { grid-column: 1 / -1; }
   .gauge-grid { grid-template-columns: 1fr 1fr; }
