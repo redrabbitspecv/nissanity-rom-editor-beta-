@@ -5,6 +5,7 @@ import { THEMES, DEFAULT_THEME, themeById, themeName } from './themes.js';
 import { LANGS, getLang, normalizeLang, setLang, t, translateDom, initI18n } from './i18n.js';
 
 let root = null;
+let extraMsg = '';
 
 export function getTheme() {
   const saved = storageGet('theme', DEFAULT_THEME);
@@ -304,6 +305,17 @@ function render() {
         </div>
         <div class="settings-body upd-body" id="upd-body">${updateInner()}</div>
       </section>
+
+      <section class="panel settings-panel settings-update">
+        <div class="settings-body upd-body">
+          <div class="upd-actions">
+            <button class="btn" data-extra="fast">make your car fast</button>
+            <button class="btn" data-extra="bdso">bdso</button>
+            <a class="btn" href="https://www.youtube.com/@red_rabbit_specv" target="_blank" rel="noopener">Red Rabbit SpecV</a>
+          </div>
+          <p class="upd-msg" id="extra-msg">${escapeHtml(extraMsg)}</p>
+        </div>
+      </section>
     </div>`;
 
   translateDom(root);
@@ -328,6 +340,15 @@ function onClick(e) {
     if (name === 'check') checkForUpdate();
     else if (name === 'download') downloadUpdate();
     else if (name === 'install') installUpdate();
+    return;
+  }
+  const extraBtn = e.target.closest('[data-extra]');
+  if (extraBtn) {
+    extraMsg = extraBtn.dataset.extra === 'fast'
+      ? 'easy button disabled'
+      : 'I knew you were going to click this';
+    const msg = root.querySelector('#extra-msg');
+    if (msg) msg.textContent = extraMsg;
   }
 }
 

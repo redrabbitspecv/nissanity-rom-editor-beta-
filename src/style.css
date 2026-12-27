@@ -207,6 +207,7 @@ main { padding: 20px 24px 40px; max-width: 1720px; margin: 0 auto; }
   align-items: center;
   gap: 6px;
 }
+a.btn { text-decoration: none; }
 .btn:hover:not(:disabled) {
   border-color: var(--btn-hover-border);
   color: var(--btn-hover-fg);
