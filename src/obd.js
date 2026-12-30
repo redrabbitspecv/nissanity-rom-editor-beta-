@@ -1,12 +1,21 @@
 // OBD-II live logging: ELM327 command layer, Mode 01 PIDs, the poll loop and
-// transports for a USB cable (Web Serial), ELM327 WiFi (local bridge) and
-// ELM327 Bluetooth LE (Web Bluetooth). Also a simulated ELM327 for demos and tests.
-
+// transports for a USB cable (Web Serial), ELM327 WiFi (local bridge or native
+// TCP socket), and ELM327 Bluetooth LE (Web Bluetooth or native BLE).
+// Also a simulated ELM327 for demos and tests.
 export class ObdError extends Error {
   constructor(message, code = 'OBD') {
     super(message);
     this.name = 'ObdError';
     this.code = code;
+  }
+}
+
+export function isNativeApp() {
+  try {
+    const cap = typeof window !== 'undefined' ? window.Capacitor : null;
+    return !!(cap && typeof cap.isNativePlatform === 'function' && cap.isNativePlatform());
+  } catch {
+    return false;
   }
 }
 
@@ -398,14 +407,17 @@ export class BleObdTransport {
     this.device = null;
     this.char = null;
     this.handler = null;
+    this.native = null;
     this.closed = false;
   }
 
   static get supported() {
+    if (isNativeApp()) return true;
     return typeof navigator !== 'undefined' && !!(navigator.bluetooth && navigator.bluetooth.requestDevice);
   }
 
   async open() {
+    if (isNativeApp()) return this._openNative();
     if (!BleObdTransport.supported) {
       throw new ObdError('This browser has no Bluetooth support. Use Chrome or Edge on a computer with Bluetooth.', 'UNSUPPORTED');
     }
@@ -458,7 +470,69 @@ export class BleObdTransport {
     this.closed = false;
   }
 
+  // Native Android / iOS: use the Capacitor Bluetooth LE plugin.
+  async _openNative() {
+    const { BleClient } = await import('@capacitor-community/bluetooth-le');
+    try {
+      await BleClient.initialize();
+    } catch (err) {
+      throw new ObdError('Could not start Bluetooth: ' + (err && err.message ? err.message : err), 'CONNECT');
+    }
+    let device = null;
+    try {
+      device = await BleClient.requestDevice({ optionalServices: BLE_SERVICES.map(bleUuid) });
+    } catch {
+      throw new ObdError('No Bluetooth device was picked.', 'CANCELLED');
+    }
+    if (!device || !device.deviceId) throw new ObdError('No Bluetooth device was picked.', 'CANCELLED');
+    try {
+      await BleClient.connect(device.deviceId, () => this._gone(), { timeout: 15000 });
+    } catch (err) {
+      throw new ObdError('Could not connect to the Bluetooth adapter: ' + (err && err.message ? err.message : err), 'CONNECT');
+    }
+    let found = null;
+    try {
+      const { services } = await BleClient.getServices(device.deviceId);
+      const wanted = new Set(BLE_SERVICES.map(bleUuid));
+      for (const svc of services || []) {
+        if (!wanted.has(String(svc.uuid).toLowerCase())) continue;
+        const chars = svc.characteristics || [];
+        found = chars.find((c) => (c.properties.notify || c.properties.indicate) && (c.properties.write || c.properties.writeWithoutResponse))
+          || chars.find((c) => c.properties.notify || c.properties.indicate)
+          || chars[0] || null;
+        if (found) { found.service = svc.uuid; break; }
+      }
+    } catch {
+      // Treated as no usable service below.
+    }
+    if (!found) {
+      try { await BleClient.disconnect({ deviceId: device.deviceId }); } catch { /* ignore */ }
+      throw new ObdError(
+        'This Bluetooth device has no serial service that Nissanity can use. Use an ELM327 Bluetooth LE (BLE) adapter. Classic Bluetooth ELM327 adapters are not supported.',
+        'NOSVC'
+      );
+    }
+    this.native = { BleClient, deviceId: device.deviceId, service: found.service, char: found };
+    const dv = (value) => {
+      if (this.onData && value) this.onData(new Uint8Array(value.buffer, value.byteOffset, value.byteLength));
+    };
+    try {
+      await BleClient.startNotifications(device.deviceId, found.service, found.uuid, dv);
+    } catch {
+      // Some adapters send without notify. The read loop will time out if so.
+    }
+    this.closed = false;
+  }
+
   async write(text) {
+    if (this.native) {
+      const { BleClient, deviceId, service, char } = this.native;
+      const bytes = new TextEncoder().encode(text);
+      const value = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+      if (char.properties.writeWithoutResponse) await BleClient.writeWithoutResponse(deviceId, service, char.uuid, value);
+      else await BleClient.write(deviceId, service, char.uuid, value);
+      return;
+    }
     if (!this.char) throw new Error('The Bluetooth adapter is not connected.');
     const data = new TextEncoder().encode(text);
     if (this.char.properties.writeWithoutResponse && this.char.writeValueWithoutResponse) {
@@ -480,6 +554,13 @@ export class BleObdTransport {
 
   async close() {
     this.closed = true;
+    if (this.native) {
+      const { BleClient, deviceId, service, char } = this.native;
+      this.native = null;
+      try { await BleClient.stopNotifications(deviceId, service, char.uuid); } catch { /* ignore */ }
+      try { await BleClient.disconnect({ deviceId }); } catch { /* ignore */ }
+      return;
+    }
     try { if (this.char && this.handler) this.char.removeEventListener('characteristicvaluechanged', this.handler); } catch { /* ignore */ }
     try { if (this.device && this.device.gatt && this.device.gatt.connected) this.device.gatt.disconnect(); } catch { /* ignore */ }
     this.char = null;
@@ -489,6 +570,10 @@ export class BleObdTransport {
 
 // Services and characteristics used by common ELM327 BLE adapters (Vgate iCar Pro BLE, LELink, clones).
 export const BLE_SERVICES = [0xffe0, 0xfff0, 0xff00, 0x18f0, 0xffe5, 0xfff8, 0xffe8];
+
+export function bleUuid(n) {
+  return '0000' + Number(n).toString(16).padStart(4, '0') + '-0000-1000-8000-00805f9b34fb';
+}
 
 // ELM327 WiFi: the adapter opens a TCP server (usually 192.168.0.10:35000).
 // A web page cannot open a TCP socket, so Nissanity talks to the local Nissanity
@@ -500,17 +585,71 @@ export class BridgeObdTransport {
     this.onData = null;
     this.onClose = null;
     this.ws = null;
+    this.client = null;
+    this._disconnectHandle = null;
     this.closed = true;
     this._settle = null;
   }
 
   static get supported() {
+    if (isNativeApp()) return true;
     if (typeof location === 'undefined') return false;
     const h = location.hostname;
     return h === '127.0.0.1' || h === 'localhost' || h === '::1';
   }
 
+  // Native Android / iOS: open the TCP socket directly with the Capacitor plugin.
+  async openNative() {
+    const { TcpSocket } = await import('@deedarb/capacitor-tcp-socket');
+    try { await TcpSocket.requestPermissions(); } catch { /* not needed on older systems */ }
+    let client = null;
+    try {
+      ({ client } = await TcpSocket.connect({ ipAddress: this.host, port: this.port, timeout: 6 }));
+    } catch (err) {
+      throw new ObdError(
+        `Could not reach the WiFi adapter at ${this.host}:${this.port}. Check that the adapter is powered, that this device is on the adapter's Wi-Fi, and that the host and port are right.`,
+        'CONNECT'
+      );
+    }
+    this.client = client;
+    this.closed = false;
+    this._disconnectHandle = await TcpSocket.addListener('disconnection', (ev) => {
+      if (ev && ev.client === client) this._goneNative();
+    });
+    this._readLoop(TcpSocket, client);
+  }
+
+  async _readLoop(TcpSocket, client) {
+    while (!this.closed && this.client === client) {
+      let res = null;
+      try {
+        res = await TcpSocket.read({ client, expectLen: 4096, timeout: 1 });
+      } catch {
+        break;
+      }
+      if (this.closed || this.client !== client) break;
+      if (!res || !res.result) continue;
+      try {
+        const bin = atob(res.result);
+        const bytes = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+        if (bytes.length && this.onData) this.onData(bytes);
+      } catch {
+        // Ignore a damaged chunk.
+      }
+    }
+    if (!this.closed) this._goneNative();
+  }
+
+  _goneNative() {
+    if (this.closed) return;
+    this.closed = true;
+    this.client = null;
+    if (this.onClose) this.onClose();
+  }
+
   async open() {
+    if (isNativeApp()) return this.openNative();
     if (!BridgeObdTransport.supported) {
       throw new ObdError(
         'ELM327 WiFi needs the Nissanity desktop app (or the dev server on 127.0.0.1:4173). A web page cannot open a TCP socket to the adapter by itself. Use the desktop app for WiFi, or pick the USB or Bluetooth option here.',
@@ -589,12 +728,27 @@ export class BridgeObdTransport {
   }
 
   async write(text) {
+    if (this.client != null) {
+      const { TcpSocket } = await import('@deedarb/capacitor-tcp-socket');
+      await TcpSocket.send({ client: this.client, data: btoa(text) });
+      return;
+    }
     if (!this.ws || this.ws.readyState !== 1) throw new Error('The WiFi bridge is not open.');
     this.ws.send(text);
   }
 
   async close() {
     this.closed = true;
+    const client = this.client;
+    this.client = null;
+    if (client != null) {
+      try { if (this._disconnectHandle) await this._disconnectHandle.remove(); } catch { /* ignore */ }
+      this._disconnectHandle = null;
+      try {
+        const { TcpSocket } = await import('@deedarb/capacitor-tcp-socket');
+        await TcpSocket.disconnect({ client });
+      } catch { /* ignore */ }
+    }
     if (this._settle) {
       clearTimeout(this._settle);
       this._settle = null;

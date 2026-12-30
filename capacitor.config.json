@@ -1,0 +1,11 @@
+{
+  "appId": "com.nissanity.mobile",
+  "appName": "Nissanity",
+  "webDir": "dist",
+  "android": {
+    "allowMixedContent": true
+  },
+  "ios": {
+    "contentInset": "automatic"
+  }
+}

@@ -1,13 +1,25 @@
 {
-  "name": "nissanity",
+  "name": "nissanity-mobile",
   "private": true,
   "version": "0.4.0",
   "type": "module",
   "scripts": {
     "dev": "bun run server.ts",
-    "app": "bun run desktop.ts",
-    "build": "bun build ./src/main.js --outdir=dist --minify",
-    "exe": "bun run scripts/build-exe.ts",
-    "installer": "bun run scripts/build-installer.ts"
+    "build": "bun run scripts/build-web.ts",
+    "sync": "bun run build && cap sync",
+    "android": "bun run build && cap sync android && cap open android",
+    "ios": "bun run build && cap sync ios && cap open ios"
+  },
+  "dependencies": {
+    "@capacitor-community/bluetooth-le": "^9.0.0",
+    "@capacitor/android": "^9.2.1",
+    "@capacitor/core": "^9.2.1",
+    "@capacitor/filesystem": "^9.0.0",
+    "@capacitor/ios": "^9.2.1",
+    "@capacitor/share": "^9.0.3",
+    "@deedarb/capacitor-tcp-socket": "^9.0.1"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^9.2.1"
   }
 }

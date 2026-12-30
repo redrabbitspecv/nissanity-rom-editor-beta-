@@ -5,3 +5,20 @@ release/
 .freebuff/
 .cloud-attachments/
 *.log
+.DS_Store
+
+# Capacitor native build output and local files
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+android/captures/
+ios/App/Pods/
+ios/App/DerivedData/
+ios/App/build/
+ios/App/*.xcworkspace/xcuserdata/
+ios/App/*.xcodeproj/xcuserdata/
+ios/App/App/public/
+android/app/src/main/assets/public/
+android/app/src/main/assets/capacitor.config.json
+ios/App/App/capacitor.config.json

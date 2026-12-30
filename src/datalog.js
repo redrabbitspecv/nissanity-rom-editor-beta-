@@ -1,10 +1,10 @@
 // Data Logging: live OBD-II logging through an ELM327 adapter, import CSV logs,
 // list them, export or delete them. Logs are used on the Gauges tab.
 import { CHANNELS } from './channels.js';
-import { addLog, removeLog, getLogs, parseLogCsv } from './logbook.js';
+import { addLog, removeLog, getLogs, parseLogCsv, subscribe as subscribeLogs, loadLogs } from './logbook.js';
 import { download, nowTime, readFileText, escapeHtml, fmt } from './util.js';
 import {
-  OBD_CHANNELS, channelColumn, Elm327, LiveLogger,
+  OBD_CHANNELS, channelColumn, Elm327, LiveLogger, isNativeApp,
   SerialObdTransport, BleObdTransport, BridgeObdTransport, SimElmTransport, ObdError,
 } from './obd.js';
 
@@ -458,7 +458,15 @@ export function mount(el) {
   ui.liveChannels = el.querySelector('#live-channels');
   ui.liveValues = el.querySelector('#live-values');
 
+  if (isNativeApp()) {
+    const usb = ui.liveConn.querySelector('option[value="usb"]');
+    if (usb) usb.remove();
+    ui.liveConn.value = 'ble';
+  }
+
+  subscribeLogs(() => renderLogs());
   renderLogs();
+  void loadLogs();
   updateConnFields();
   updateLiveButtons();
 

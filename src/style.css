@@ -84,8 +84,10 @@ body {
   top: 0;
   z-index: 20;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 24px;
+  justify-content: center;
+  gap: 12px 24px;
   padding: 12px 24px;
   background: var(--topbar-bg);
   backdrop-filter: blur(14px);
@@ -94,7 +96,7 @@ body {
 /* The logo stretches to the width of the tagline under it, so both ends line up.
    The logo has width 0 so the tagline text sets the column width; min-width 100% then
    makes the logo as wide as that column. */
-.brand { display: flex; flex-direction: column; align-items: stretch; gap: 3px; width: max-content; max-width: 100%; }
+.brand { display: flex; flex-direction: column; align-items: center; gap: 3px; width: max-content; max-width: 100%; margin: 0 auto; }
 .brand-logo {
   display: block;
   width: 0;
@@ -112,8 +114,11 @@ body {
   white-space: nowrap;
 }
 .tabs {
+  order: 3;
+  flex: 1 0 100%;
   display: flex;
   flex-wrap: wrap;
+  justify-content: center;
   gap: 6px;
   padding: 4px;
   border-radius: 12px;
@@ -1346,4 +1351,53 @@ a.btn { text-decoration: none; }
   .gauge-grid { grid-template-columns: 1fr; }
   .bars-grid { grid-template-columns: 1fr; }
   .channel-grid { grid-template-columns: 1fr 1fr; }
+}
+
+/* ---------- Phone layout (Android / iOS) ---------- */
+@media (max-width: 760px) {
+  body { min-height: 100dvh; }
+  .topbar {
+    padding: calc(8px + env(safe-area-inset-top)) 12px 8px;
+    gap: 8px 10px;
+  }
+  .brand { width: auto; }
+  .brand-logo { width: auto; min-width: 0; height: 30px; }
+  .brand p { font-size: 8.5px; letter-spacing: 0.08em; }
+  .status { padding: 5px 9px; font-size: 10px; }
+  .tabs {
+    order: 3;
+    flex: 1 0 100%;
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 4px;
+    padding: 3px;
+  }
+  .tab { padding: 9px 4px; font-size: 11.5px; text-align: center; white-space: normal; line-height: 1.2; }
+  main { padding: 10px 10px calc(24px + env(safe-area-inset-bottom)); }
+  .panel-head { padding: 12px 12px 0; flex-wrap: wrap; gap: 4px 10px; }
+  .obd-conn, .obd-controls, #live-values, #live-channels { padding-left: 12px; padding-right: 12px; }
+  .obd-conn label { flex: 1 1 130px; }
+  .obd-conn .value-input { flex: 1; width: 100%; min-width: 0; }
+  #live-host, #live-port { min-width: 0; width: 100%; }
+  .obd-conn .btn { flex: 1 1 auto; }
+  .log-msg, .obd-panel .log-msg { margin-left: 12px; margin-right: 12px; }
+  .logs-panel .panel-head { padding: 12px 12px 8px; }
+  #logs-body { overflow-x: auto; padding: 0 10px 10px; }
+  .logs-table { min-width: 640px; }
+  .head-actions { flex-wrap: wrap; }
+  .side-note, .obd-panel .side-note, .datalab-panel > .side-note { margin-left: 12px; margin-right: 12px; }
+  .setup-row, .table-pick, .units-grid, .raw-grid, .graph-grid, .bars-grid,
+  .table-slider-row, .table-dials, .table-bars, .table-graphs { padding-left: 12px; padding-right: 12px; }
+  .setup-label { min-width: 0; }
+  .preset-name, .gauge-select { max-width: 100%; }
+  .setup-row .value-input, .setup-row .preset-name { flex: 1 1 140px; min-width: 120px; }
+  .scrub { width: 100%; max-width: 100%; }
+  .dl-body { padding-left: 12px; padding-right: 12px; }
+  .dl-field-grow { min-width: 0; flex-basis: 100%; }
+  .dl-num { width: 76px; }
+  .dl-graph-svg { height: 150px; }
+  .dl-dyno-inputs .dl-field { flex: 1 1 130px; }
+  .settings-grid { gap: 12px; }
+  .settings-body, .theme-grid { padding-left: 12px; padding-right: 12px; }
+  .theme-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }

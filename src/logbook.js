@@ -1,13 +1,76 @@
 // Shared log book: imported CSV logs, plus the CSV reader.
 // The reader keeps every numeric column, not only the known channels.
+// Logs are saved on the device and stay after the app closes.
 import { CHANNELS } from './channels.js';
+import { storageGet, storageSet } from './util.js';
 
 const logs = [];
 const listeners = new Set();
+const LOGS_KEY = 'logs.v1';
+const NATIVE_FILE = 'nissanity-logs.json';
+
+function isNativeApp() {
+  try {
+    const cap = typeof window !== 'undefined' ? window.Capacitor : null;
+    return !!(cap && typeof cap.isNativePlatform === 'function' && cap.isNativePlatform());
+  } catch {
+    return false;
+  }
+}
 
 function emit() {
   for (const cb of listeners) cb();
 }
+
+/* ---------- Storage ---------- */
+
+async function readNative() {
+  try {
+    const { Filesystem, Directory, Encoding } = await import('@capacitor/filesystem');
+    const res = await Filesystem.readFile({ path: NATIVE_FILE, directory: Directory.Data, encoding: Encoding.UTF8 });
+    const data = typeof res.data === 'string' ? JSON.parse(res.data) : null;
+    return Array.isArray(data) ? data : [];
+  } catch {
+    return [];
+  }
+}
+
+let writeChain = Promise.resolve();
+
+function persist() {
+  if (isNativeApp()) {
+    const text = JSON.stringify(logs);
+    writeChain = writeChain.then(async () => {
+      const { Filesystem, Directory, Encoding } = await import('@capacitor/filesystem');
+      await Filesystem.writeFile({ path: NATIVE_FILE, data: text, directory: Directory.Data, encoding: Encoding.UTF8 });
+    }).catch(() => {
+      // Storage failed (for example, the device is full). The app still works in memory.
+    });
+    return;
+  }
+  storageSet(LOGS_KEY, logs);
+}
+
+let loaded = false;
+
+// Load the logs saved on the device. Safe to call more than once.
+export async function loadLogs() {
+  if (loaded) return logs;
+  loaded = true;
+  let saved = [];
+  if (isNativeApp()) saved = await readNative();
+  else {
+    const data = storageGet(LOGS_KEY, []);
+    saved = Array.isArray(data) ? data : [];
+  }
+  for (const log of saved) {
+    if (log && log.id && Array.isArray(log.samples) && !logs.some((l) => l.id === log.id)) logs.push(log);
+  }
+  if (saved.length) emit();
+  return logs;
+}
+
+void loadLogs();
 
 export function getLogs() {
   return logs;
@@ -20,6 +83,7 @@ export function subscribe(cb) {
 
 export function addLog(log) {
   logs.unshift(log);
+  persist();
   emit();
 }
 
@@ -27,6 +91,7 @@ export function removeLog(id) {
   const i = logs.findIndex((l) => l.id === id);
   if (i < 0) return;
   logs.splice(i, 1);
+  persist();
   emit();
 }
 

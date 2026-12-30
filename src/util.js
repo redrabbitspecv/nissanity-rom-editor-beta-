@@ -18,7 +18,29 @@ export function escapeHtml(s) {
   ));
 }
 
-export function download(filename, content, type = 'application/json') {
+function isNativeApp() {
+  try { return !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform()); } catch { return false; }
+}
+
+// Save a file. On phones the file goes to the share sheet so the user can keep it
+// or send it to another app. In a browser it is a normal download.
+export async function download(filename, content, type = 'application/json') {
+  if (isNativeApp()) {
+    try {
+      const { Filesystem, Directory, Encoding } = await import('@capacitor/filesystem');
+      const { Share } = await import('@capacitor/share');
+      const res = await Filesystem.writeFile({
+        path: filename,
+        data: content,
+        directory: Directory.Cache,
+        encoding: Encoding.UTF8,
+      });
+      await Share.share({ title: filename, url: res.uri, dialogTitle: filename });
+      return;
+    } catch {
+      // Fall through to the browser download.
+    }
+  }
   const blob = new Blob([content], { type });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');

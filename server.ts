@@ -2,6 +2,7 @@
 // It also forwards ELM327 WiFi sockets for live OBD-II logging: /__obd?host=..&port=..
 const root = import.meta.dir;
 const port = Number(process.env.PORT || 4173);
+const host = process.env.HOST || "127.0.0.1";
 
 const TYPES: Record<string, string> = {
   html: "text/html; charset=utf-8",
@@ -58,7 +59,7 @@ const obdBridge = {
 };
 
 const server = Bun.serve({
-  hostname: "127.0.0.1",
+  hostname: host,
   port,
   websocket: obdBridge,
   async fetch(req, srv) {

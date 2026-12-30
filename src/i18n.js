@@ -11,7 +11,7 @@ export const LANGS = [
 
 const DICT = {
   en: {
-    'shell.tagline': 'Nissan tuning & data logging',
+    'shell.tagline': 'Nissan data logging',
     'shell.sections': 'Sections',
     'tab.maps': 'Map Editor',
     'tab.log': 'Data Logging',
@@ -26,7 +26,7 @@ const DICT = {
     'settings.language.hint': 'Select the language for the Nissanity screens.',
     'settings.language.group': 'Interface language',
     'settings.theme.title': 'Theme',
-    'settings.theme.hint': 'Select a color theme. The language and the theme are saved in this browser.',
+    'settings.theme.hint': 'Select a color theme. The language and the theme are saved on this device.',
     'settings.theme.group': 'Color theme',
     'settings.theme.saved': 'Theme saved.',
     'settings.update.title': 'App update',
@@ -76,7 +76,7 @@ const DICT = {
     'log.importCsv': 'Import CSV',
     'log.exportCsv': 'Export CSV',
     'log.delete': 'Delete',
-    'log.liveNote': 'Live logging reads standard OBD-II data (Mode 01) through an ELM327-compatible adapter. USB OBD-II cables use the serial port (Chrome or Edge). ELM327 Bluetooth <b>LE</b> adapters use Web Bluetooth. ELM327 WiFi needs the Nissanity desktop app, because a web page cannot open a network socket by itself. Pick <b>Simulated ELM327 (demo)</b> to try it without a car.',
+    'log.liveNote': 'Live logging reads standard OBD-II data (Mode 01) through an ELM327-compatible adapter. ELM327 Bluetooth <b>LE</b> adapters use Bluetooth. ELM327 WiFi adapters use the WiFi network (join the adapter WiFi first). Pick <b>Simulated ELM327 (demo)</b> to try it without a car.',
     'log.logsNote': 'Every log (live or imported) stays in this tab. Export CSV saves it to your computer. Play any log on the Gauges tab.',
     'log.empty': 'No logs yet. Use <b>Live logging</b> above, or press <b>Import CSV</b> to add a data log. Open it on the Gauges tab.',
 
@@ -187,7 +187,7 @@ const DICT = {
   },
 
   fr: {
-    'shell.tagline': 'Réglage Nissan et enregistrement de données',
+    'shell.tagline': 'Enregistrement de données Nissan',
     'shell.sections': 'Sections',
     'tab.maps': 'Éditeur de cartes',
     'tab.log': 'Journal de données',
@@ -202,7 +202,7 @@ const DICT = {
     'settings.language.hint': 'Choisissez la langue des écrans de Nissanity.',
     'settings.language.group': "Langue de l'interface",
     'settings.theme.title': 'Thème',
-    'settings.theme.hint': 'Choisissez un thème de couleurs. La langue et le thème sont enregistrés dans ce navigateur.',
+    'settings.theme.hint': 'Choisissez un thème de couleurs. La langue et le thème sont enregistrés sur cet appareil.',
     'settings.theme.group': 'Thème de couleurs',
     'settings.theme.saved': 'Thème enregistré.',
     'settings.update.title': 'Mise à jour',
@@ -252,7 +252,7 @@ const DICT = {
     'log.importCsv': 'Importer CSV',
     'log.exportCsv': 'Exporter CSV',
     'log.delete': 'Supprimer',
-    'log.liveNote': "Le journal en direct lit les données OBD-II standard (Mode 01) par un adaptateur compatible ELM327. Les câbles OBD-II USB utilisent le port série (Chrome ou Edge). Les adaptateurs ELM327 Bluetooth <b>LE</b> utilisent Web Bluetooth. ELM327 WiFi demande l'application de bureau Nissanity, car une page web ne peut pas ouvrir seule une connexion réseau. Choisissez <b>ELM327 simulé (démo)</b> pour essayer sans voiture.",
+    'log.liveNote': "Le journal en direct lit les données OBD-II standard (Mode 01) par un adaptateur compatible ELM327. Les adaptateurs ELM327 Bluetooth <b>LE</b> utilisent Bluetooth. Les adaptateurs ELM327 WiFi utilisent le réseau WiFi (connectez-vous d'abord au WiFi de l'adaptateur). Choisissez <b>ELM327 simulé (démo)</b> pour essayer sans voiture.",
     'log.logsNote': "Chaque journal (en direct ou importé) reste dans cet onglet. Exporter CSV l'enregistre sur votre ordinateur. Lisez un journal dans l'onglet Cadrans.",
     'log.empty': "Aucun journal pour l'instant. Utilisez <b>Journal en direct</b> ci-dessus, ou appuyez sur <b>Importer CSV</b> pour ajouter un journal de données. Ouvrez-le dans l'onglet Cadrans.",
 
@@ -363,7 +363,7 @@ const DICT = {
   },
 
   es: {
-    'shell.tagline': 'Ajuste y registro de datos Nissan',
+    'shell.tagline': 'Registro de datos Nissan',
     'shell.sections': 'Secciones',
     'tab.maps': 'Editor de mapas',
     'tab.log': 'Registro de datos',
@@ -378,7 +378,7 @@ const DICT = {
     'settings.language.hint': 'Elige el idioma de las pantallas de Nissanity.',
     'settings.language.group': 'Idioma de la interfaz',
     'settings.theme.title': 'Tema',
-    'settings.theme.hint': 'Elige un tema de colores. El idioma y el tema se guardan en este navegador.',
+    'settings.theme.hint': 'Elige un tema de colores. El idioma y el tema se guardan en este dispositivo.',
     'settings.theme.group': 'Tema de colores',
     'settings.theme.saved': 'Tema guardado.',
     'settings.update.title': 'Actualización',
@@ -428,7 +428,7 @@ const DICT = {
     'log.importCsv': 'Importar CSV',
     'log.exportCsv': 'Exportar CSV',
     'log.delete': 'Eliminar',
-    'log.liveNote': 'El registro en vivo lee datos OBD-II estándar (Modo 01) mediante un adaptador compatible con ELM327. Los cables OBD-II USB usan el puerto serie (Chrome o Edge). Los adaptadores ELM327 Bluetooth <b>LE</b> usan Web Bluetooth. ELM327 WiFi necesita la aplicación de escritorio Nissanity, porque una página web no puede abrir una conexión de red por sí sola. Elige <b>ELM327 simulado (demo)</b> para probarlo sin coche.',
+    'log.liveNote': 'El registro en vivo lee datos OBD-II estándar (Modo 01) mediante un adaptador compatible con ELM327. Los adaptadores ELM327 Bluetooth <b>LE</b> usan Bluetooth. Los adaptadores ELM327 WiFi usan la red WiFi (conéctate primero al WiFi del adaptador). Elige <b>ELM327 simulado (demo)</b> para probarlo sin coche.',
     'log.logsNote': 'Cada registro (en vivo o importado) permanece en esta pestaña. Exportar CSV lo guarda en tu ordenador. Reproduce cualquier registro en la pestaña Indicadores.',
     'log.empty': 'Aún no hay registros. Usa <b>Registro en vivo</b> arriba, o pulsa <b>Importar CSV</b> para añadir un registro de datos. Ábrelo en la pestaña Indicadores.',
 

@@ -1,7 +1,7 @@
 // App themes for Nissanity. The colors live in style.css under :root[data-theme="<id>"].
 // Each entry lists the preview swatches shown in the Settings tab and the name in each language.
 
-export const DEFAULT_THEME = 'default';
+export const DEFAULT_THEME = 'carbon-fiber-silver-white';
 
 export const THEMES = [
   {
